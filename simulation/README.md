@@ -1,196 +1,108 @@
-# GraphVI Simulation Validation
+# scDistill Simulation Data
 
-Comprehensive validation of GraphVI using scDesign3-generated simulation data with controlled batch effects and biological covariates.
+This module generates synthetic scRNA-seq data using scDesign3 for validating scDistill's batch correction and differential expression detection capabilities.
 
 ## Overview
 
-This validation suite tests GraphVI's ability to:
-1. **Remove batch effects** while preserving biological signals
-2. **Maintain biological variation** (conditions, covariates)
-3. **Reconstruct expression** accurately
+The simulation framework creates controlled datasets with:
+- Known ground truth batch effects
+- Known ground truth biological signals (DE genes)
+- Varying levels of batch-condition confounding
 
 ## Scenarios
 
-Five scenarios with increasing complexity:
+Six scenarios with increasing complexity:
 
 | Scenario | Cells | Genes | Batches | Covariates | Confounding | Description |
 |----------|-------|-------|---------|------------|-------------|-------------|
 | **scenario1** | 5,000 | 2,000 | 2 | condition | None | Basic validation with balanced design |
 | **scenario2** | 8,000 | 3,000 | 3 | condition, age_group | None | Multiple covariates, balanced |
 | **scenario3** | 10,000 | 3,000 | 4 | condition, age_group | None | Imbalanced batch sizes |
-| **scenario4** | 8,000 | 3,000 | 3 | condition | Weak | Partial batch-condition correlation |
-| **scenario5** | 8,000 | 3,000 | 3 | condition | Strong | Strong batch-condition confounding |
+| **scenario4** | 8,000 | 3,000 | 3 | condition | Weak | Partial batch-condition correlation (70/50/30%) |
+| **scenario5** | 8,000 | 3,000 | 3 | condition | Strong | Strong batch-condition confounding (100/50/0%) |
+| **scenario6** | 5,000 | 2,000 | 2 | condition | None | ZINB distribution with zero-inflation |
 
 ## Quick Start
 
-### 1. Generate Simulation Data
+### 1. Install R Dependencies
 
 ```bash
-# Generate data for scenario1
-Rscript tests/simulation/generate_data.R scenario1
-
-# Or generate all scenarios
-for scenario in scenario1 scenario2 scenario3 scenario4 scenario5; do
-    Rscript tests/simulation/generate_data.R $scenario
-done
+Rscript simulation/install_packages.R
 ```
 
-**Output**: `tests/simulation/results/{scenario}/data.h5ad`
-
-### 2. Run GraphVI Validation
+### 2. Generate Simulation Data
 
 ```bash
-# Validate scenario1
-python tests/simulation/run_validation.py scenario1
+# Generate all scenarios
+Rscript simulation/generate_data.R
+
+# Or generate a specific scenario
+Rscript simulation/generate_data.R scenario1
 ```
 
-This will:
-- Train GraphVI (3 stages: ZINB-VAE → Harmony → Decoder retraining)
-- Extract embeddings (Z_raw, Z★)
-- Compute evaluation metrics
-- Save results to `tests/simulation/results/{scenario}/`
+**Output**: `simulation/results/{scenario}/data.h5ad`
 
-### 3. Visualize Results
+### 3. Run Benchmarks
+
+After generating data, run the benchmark suites:
 
 ```bash
-# Create plots
-python tests/simulation/visualize.py scenario1
+# scDistill performance evaluation
+uv run python benchmarks/1_performance/run_benchmark.py
+
+# scDistill vs scVI comparison
+uv run python benchmarks/2_bench_other/run_comparison.py
 ```
 
-**Output plots** in `tests/simulation/results/{scenario}/plots/`:
-- `umap_comparison.png`: UMAP before/after batch correction
-- `metrics_comparison.png`: Quantitative metrics comparison
-- `batch_mixing_pca.png`: PCA visualization of batch mixing
-- `summary_report.png`: Comprehensive summary
+## Data Format
 
-## Evaluation Metrics
+Each scenario generates an AnnData file (`data.h5ad`) with:
 
-### Batch Effect Removal (higher is better for LISI/kBET, lower for ASW)
+```python
+import scanpy as sc
+adata = sc.read_h5ad("simulation/results/scenario1/data.h5ad")
 
-- **ASW (batch)**: Average Silhouette Width for batch labels
-  - Lower = better batch mixing (batches less separated)
-  - Target: decrease after correction
+# Observations (cells)
+adata.obs["batch"]      # Batch labels (batch_0, batch_1, ...)
+adata.obs["condition"]  # Condition labels (control, treated)
+adata.obs["celltype"]   # Cell type labels
 
-- **LISI**: Local Inverse Simpson's Index
-  - Higher = better local batch diversity
-  - Range: [1, n_batches], target: increase to n_batches
+# Variables (genes)
+adata.var["is_de"]      # Ground truth DE genes (True/False)
+adata.var["true_lfc"]   # Ground truth log fold change
 
-- **kBET**: k-nearest neighbor Batch Effect Test
-  - Acceptance rate of null hypothesis (balanced batch distribution)
-  - Range: [0, 1], target: increase to ~1.0
-
-### Biological Conservation (higher is better)
-
-- **ASW (bio)**: Average Silhouette Width for biological labels
-  - Higher = biological groups well-separated
-  - Target: maintain or increase
-
-- **NMI**: Normalized Mutual Information
-  - Agreement between true and clustered labels
-  - Range: [0, 1], target: maintain
-
-- **ARI**: Adjusted Rand Index
-  - Clustering accuracy
-  - Range: [-1, 1], target: maintain
-
-### Reconstruction Quality (higher correlation, lower RMSE)
-
-- **Pearson (global)**: Global gene expression correlation
-- **Pearson (gene median)**: Median per-gene correlation
-- **RMSE**: Root mean squared error
-
-## Directory Structure
-
-```
-tests/simulation/
-├── scenarios.yaml              # Scenario definitions
-├── generate_data.R             # scDesign3 data generation (R)
-├── run_validation.py           # GraphVI validation (Python)
-├── visualize.py                # Result visualization (Python)
-├── metrics.py                  # Evaluation metrics
-├── install_packages.R          # R package installation
-├── README.md                   # This file
-└── results/
-    ├── scenario1/
-    │   ├── data.h5ad           # Generated data
-    │   ├── data_with_results.h5ad  # Data + embeddings + UMAP
-    │   ├── scenario_info.json  # Scenario metadata
-    │   ├── metrics.json        # Evaluation metrics
-    │   ├── embeddings.npz      # Z_raw, Z★, labels
-    │   └── plots/              # Visualizations
-    ├── scenario2/
-    └── ...
+# Expression matrix
+adata.X                 # Raw counts
+adata.layers["log1p"]   # Log-normalized expression
 ```
 
-## Dependencies
+## Scenario Configuration
 
-### R (for data generation)
+Scenarios are defined in `scenarios.yaml`:
 
-```r
-# Install via pak (already done)
-pak::pak(c(
-  "SONGDONGYUAN1994/scDesign3",
-  "SingleCellExperiment",
-  "anndata",
-  "yaml"
-))
+```yaml
+scenario1:
+  name: "Basic validation (non-confounded)"
+  n_cells: 5000
+  n_genes: 2000
+  n_batches: 2
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "balanced"
+  batch_effect_strength: "medium"
+  biological_effect_strength: "strong"
 ```
 
-### Python (for validation)
+### Custom Scenarios
 
-```bash
-# Core dependencies (already in pyproject.toml)
-pip install torch scanpy anndata harmonypy scipy numpy pandas
-
-# Additional for validation
-pip install scikit-learn matplotlib seaborn pyyaml
-```
-
-## Usage Examples
-
-### Example 1: Basic workflow
-
-```bash
-# Step 1: Generate data
-Rscript tests/simulation/generate_data.R scenario1
-
-# Step 2: Validate
-python tests/simulation/run_validation.py scenario1
-
-# Step 3: Visualize
-python tests/simulation/visualize.py scenario1
-```
-
-### Example 2: Batch processing
-
-```bash
-#!/bin/bash
-# Validate all scenarios
-
-for scenario in scenario1 scenario2 scenario3 scenario4 scenario5; do
-    echo "Processing $scenario..."
-
-    # Generate
-    Rscript tests/simulation/generate_data.R $scenario
-
-    # Validate
-    python tests/simulation/run_validation.py $scenario
-
-    # Visualize
-    python tests/simulation/visualize.py $scenario
-
-    echo "✓ $scenario complete"
-    echo ""
-done
-```
-
-### Example 3: Custom scenario
-
-Edit `scenarios.yaml` to add a new scenario:
+Add a new scenario to `scenarios.yaml`:
 
 ```yaml
 scenario_custom:
-  name: "Custom test"
+  name: "My custom scenario"
   n_cells: 6000
   n_genes: 2500
   n_batches: 2
@@ -204,43 +116,64 @@ scenario_custom:
   biological_effect_strength: "medium"
 ```
 
-Then run:
+Then generate:
 ```bash
-Rscript tests/simulation/generate_data.R scenario_custom
-python tests/simulation/run_validation.py scenario_custom
+Rscript simulation/generate_data.R scenario_custom
 ```
 
-## Expected Results
+## Directory Structure
 
-### Scenario 1-3 (Non-confounded)
-- **Batch removal**: LISI ↑, kBET ↑, ASW(batch) ↓
-- **Bio conservation**: ASW(bio), NMI, ARI maintained or improved
-- **Reconstruction**: Pearson > 0.8
+```
+simulation/
+├── scenarios.yaml         # Scenario definitions
+├── generate_data.R        # scDesign3 data generation (R)
+├── install_packages.R     # R package installation
+├── run_validation.py      # Validation script (Python)
+├── visualize.py           # Visualization (Python)
+├── metrics.py             # Evaluation metrics
+├── baselines/             # Baseline model wrappers
+│   └── scvi_baseline.py
+├── README.md              # This file
+└── results/
+    ├── scenario1/
+    │   ├── data.h5ad           # Generated data
+    │   └── scenario_info.json  # Scenario metadata
+    ├── scenario2/
+    ├── scenario3/
+    ├── scenario4/
+    ├── scenario5/
+    └── scenario6/
+```
 
-### Scenario 4 (Weak confounding)
-- **Batch removal**: Moderate improvement
-- **Bio conservation**: Slight decrease acceptable
-- Demonstrates robustness to partial confounding
+## Dependencies
 
-### Scenario 5 (Strong confounding)
-- **Challenging**: Batch and biology highly correlated
-- Identifies model limitations
-- Useful for understanding when correction fails
+### R (for data generation)
+
+```r
+# Install via pak
+pak::pak(c(
+  "SONGDONGYUAN1994/scDesign3",
+  "SingleCellExperiment",
+  "anndata",
+  "yaml"
+))
+```
+
+### Python (for benchmarks)
+
+Dependencies are managed via `uv` (see `pyproject.toml`):
+
+```bash
+uv sync
+```
 
 ## Troubleshooting
 
 ### R package installation fails
 
 ```bash
-# Retry with pak
-Rscript tests/simulation/install_packages.R
-```
-
-### Python import errors
-
-```bash
-# Ensure src/ is in PYTHONPATH
-export PYTHONPATH="${PYTHONPATH}:$(pwd)/src"
+# Retry with verbose output
+Rscript simulation/install_packages.R
 ```
 
 ### Memory issues
@@ -259,21 +192,8 @@ scenario1:
 - Ensure reference data has sufficient cells/genes
 - Reduce `n_cores` if memory limited
 
-## Citation
-
-If you use this validation framework:
-
-```bibtex
-@software{graphvi2025,
-  title={GraphVI: Three-stage ZINB-VAE + Harmony for Batch Correction},
-  year={2025},
-  note={Based on scVI, Harmony, and scGen methodologies}
-}
-```
-
 ## References
 
 - **scDesign3**: Song et al., "scDesign3 generates realistic in silico data for multimodal single-cell and spatial omics", Nature Biotechnology (2024)
 - **scVI**: Lopez et al., "Deep generative modeling for single-cell transcriptomics", Nature Methods (2018)
 - **Harmony**: Korsunsky et al., "Fast, sensitive and accurate integration of single-cell data with Harmony", Nature Methods (2019)
-- **scGen**: Lotfollahi et al., "scGen predicts single-cell perturbation responses", Nature Methods (2019)
