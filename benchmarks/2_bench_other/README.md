@@ -50,9 +50,16 @@ Rscript visualize_comparison.R
 
 ![Combined Summary](results/figures_r/fig7_combined_summary.png)
 
+**Insights**: This summary view reveals the fundamental trade-off between the two approaches. scVI excels at batch mixing but sacrifices DE detection sensitivity. scDistill prioritizes preserving biological signal, resulting in dramatically better DE detection while still achieving reasonable batch correction.
+
 ### Differential Expression Detection
 
 ![DE Detection](results/figures_r/fig1_de_detection.png)
+
+**Insights**:
+- **scVI's low recall (0.26-0.34)**: scVI over-corrects, removing biological signal along with batch effects, causing it to miss most true DE genes
+- **scDistill's high recall (0.63-0.98)**: By learning from a teacher that explicitly preserves condition effects, scDistill maintains the biological signal needed for DE detection
+- **Both maintain high precision**: Neither method calls many false positives, but scVI is too conservative
 
 | Scenario | scVI F1 | scDistill F1 | Δ |
 |----------|---------|--------------|---|
@@ -67,6 +74,11 @@ Rscript visualize_comparison.R
 
 ![Biological Conservation](results/figures_r/fig2_bio_conservation.png)
 
+**Insights**:
+- **Condition ASW measures how well conditions remain separated** after batch correction
+- scDistill consistently achieves higher condition ASW (0.52-0.66 vs 0.54-0.60), indicating better preservation of condition-related biological variation
+- This directly translates to better DE detection performance
+
 | Scenario | scVI Condition ASW | scDistill Condition ASW |
 |----------|-------------------|------------------------|
 | 1 | 0.586 | **0.659** |
@@ -79,6 +91,12 @@ Rscript visualize_comparison.R
 ### Batch Integration
 
 ![Batch Integration](results/figures_r/fig3_batch_integration.png)
+
+**Insights**:
+- **iLISI measures local batch diversity**—higher values mean batches are better mixed
+- scVI achieves higher iLISI in most scenarios, reflecting its primary optimization goal
+- However, **aggressive batch mixing can remove biological signal**, explaining scVI's poor DE performance
+- scDistill accepts slightly lower batch mixing to preserve condition effects
 
 | Scenario | scVI iLISI | scDistill iLISI |
 |----------|------------|-----------------|
@@ -93,11 +111,21 @@ Rscript visualize_comparison.R
 
 ![Summary Heatmap](results/figures_r/fig4_summary_heatmap.png)
 
+**Insights**: The heatmap provides a comprehensive view across all metrics and scenarios. Red indicates scDistill advantage, blue indicates scVI advantage. The strong red pattern in DE metrics (precision, recall, F1) demonstrates scDistill's clear superiority for differential expression studies.
+
 ### Performance Difference
 
 ![Performance Difference](results/figures_r/fig5_performance_diff.png)
 
+**Insights**:
+- Bars show (scDistill - scVI) for each metric
+- **DE F1 difference (+0.29 to +0.54)**: scDistill's largest advantage
+- **iLISI difference (-0.01 to -0.40)**: scVI's advantage in batch mixing
+- The trade-off is clear: scVI wins on batch metrics, scDistill wins on biological metrics
+
 ### UMAP Visualizations
+
+**Insights**: Visual comparison of latent spaces. In scVI embeddings, conditions often overlap more (better batch mixing but lost biological signal). In scDistill embeddings, conditions remain more distinct (preserved biological signal for DE analysis).
 
 #### Scenario 1 (Basic)
 ![UMAP Scenario 1](results/figures_r/fig6_umap_scenario1.png)

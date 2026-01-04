@@ -58,9 +58,16 @@ Rscript render_all.R
 
 ![Metrics Overview](results/figures_r/fig1_metrics_overview.png)
 
+**Insights**: scDistill maintains consistent performance across scenarios 1-4 and 6, with only scenario 5 (strong confounding) showing degradation. This demonstrates robustness to varying batch sizes, multiple covariates, and realistic zero-inflation.
+
 ### Differential Expression Performance
 
 ![DE Performance](results/figures_r/fig2_de_performance.png)
+
+**Insights**:
+- **High precision (>0.97)** across non-confounded scenarios indicates scDistill rarely calls false positives
+- **High recall (>0.88)** shows it successfully detects most true DE genes
+- Scenario 5's lower performance (F1=0.686) reflects the fundamental limitation when batch and condition are nearly perfectly correlated—this is expected and unavoidable
 
 | Scenario | Precision | Recall | F1 Score | Accuracy |
 |----------|-----------|--------|----------|----------|
@@ -75,6 +82,11 @@ Rscript render_all.R
 
 ![Effect Size Scatter](results/figures_r/fig3_effect_scatter.png)
 
+**Insights**:
+- Estimated log fold changes (LFC) are highly correlated with ground truth (r > 0.93 for non-confounded scenarios)
+- The scatter plots show tight clustering around the diagonal, indicating accurate effect size estimation
+- Scenario 5 shows increased scatter due to the difficulty in separating batch from biological effects
+
 | Scenario | Pearson r | Spearman ρ | MAE | RMSE |
 |----------|-----------|------------|-----|------|
 | 1 | 0.982 | 0.698 | 0.197 | 0.231 |
@@ -88,9 +100,19 @@ Rscript render_all.R
 
 ![UMAP Comparison](results/figures_r/fig4_umap_comparison.png)
 
+**Insights**:
+- **Before correction**: Cells cluster primarily by batch (colors), obscuring biological structure
+- **After correction**: Batch effects are removed while condition-related clustering is preserved
+- The teacher (Harmony) provides initial batch correction; the student (scDistill) learns to generalize this
+
 ### Before/After Visualization
 
 ![Before After](results/figures_r/fig5_before_after.png)
+
+**Insights**:
+- Clear visual demonstration of batch effect removal
+- Condition labels remain well-separated after correction, indicating preserved biological signal
+- This balance between batch removal and signal preservation is key to accurate downstream DE analysis
 
 ### Latent Space Quality
 
