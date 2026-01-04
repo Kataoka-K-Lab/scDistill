@@ -1,0 +1,131 @@
+# Simulation scenarios for GraphVI validation
+# Each scenario tests different aspects of batch correction and biological signal preservation
+
+scenario1:
+  name: "Basic validation (non-confounded)"
+  description: "Simple 2-batch, 2-condition design with balanced groups"
+  n_cells: 5000
+  n_genes: 2000
+  n_batches: 2
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "balanced"
+    # Each batch has equal representation of both conditions
+    # Batch 1: 2500 cells (1250 control, 1250 treated)
+    # Batch 2: 2500 cells (1250 control, 1250 treated)
+  batch_effect_strength: "medium"  # moderate batch effects
+  biological_effect_strength: "strong"  # clear condition differences
+
+scenario2:
+  name: "Medium scale (non-confounded)"
+  description: "3-batch design with 2 biological covariates"
+  n_cells: 8000
+  n_genes: 3000
+  n_batches: 3
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+    - name: "age_group"
+      type: "categorical"
+      levels: ["young", "old"]
+  design:
+    type: "balanced"
+    # 3 batches × 2 conditions × 2 age groups = 12 groups
+    # Each group: 8000 / 12 ≈ 667 cells
+  batch_effect_strength: "medium"
+  biological_effect_strength: "strong"
+
+scenario3:
+  name: "Imbalanced batches (non-confounded)"
+  description: "4 batches with unequal sizes but balanced conditions within each"
+  n_cells: 10000
+  n_genes: 3000
+  n_batches: 4
+  batch_sizes: [1000, 2000, 3000, 4000]  # imbalanced
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+    - name: "age_group"
+      type: "categorical"
+      levels: ["young", "old"]
+  design:
+    type: "imbalanced_batches_balanced_within"
+    # Within each batch, conditions and age groups are balanced
+  batch_effect_strength: "medium"
+  biological_effect_strength: "strong"
+
+scenario4:
+  name: "Weak confounding"
+  description: "Partial correlation between batch and condition"
+  n_cells: 8000
+  n_genes: 3000
+  n_batches: 3
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "weakly_confounded"
+    # Batch 1: 70% control, 30% treated
+    # Batch 2: 50% control, 50% treated
+    # Batch 3: 30% control, 70% treated
+    condition_ratios: [0.7, 0.5, 0.3]  # control ratio per batch
+  batch_effect_strength: "medium"
+  biological_effect_strength: "strong"
+
+scenario5:
+  name: "Strong confounding (challenging)"
+  description: "Batch and condition are highly correlated"
+  n_cells: 8000
+  n_genes: 3000
+  n_batches: 3
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "strongly_confounded"
+    # Batch 1: 100% control
+    # Batch 2: 50% control, 50% treated (mixed)
+    # Batch 3: 100% treated
+    condition_ratios: [1.0, 0.5, 0.0]  # control ratio per batch
+  batch_effect_strength: "strong"
+  biological_effect_strength: "strong"
+
+scenario6:
+  name: "ZINB distribution (zero-inflated)"
+  description: "Using Zero-Inflated Negative Binomial for realistic dropout modeling"
+  n_cells: 5000
+  n_genes: 2000
+  n_batches: 2
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "balanced"
+  batch_effect_strength: "medium"
+  biological_effect_strength: "strong"
+  # ZINB-specific settings
+  family: "zinb"  # Override default NB with ZINB
+  zero_inflation_prob: 0.3  # 30% dropout rate
+
+# Reference data settings
+reference_data:
+  source: "pbmc3k"  # Use Scanpy's built-in PBMC 3k dataset as reference
+  n_cells_subsample: 2000  # Subsample for faster fitting
+  highly_variable_genes: 2000  # Select HVGs for modeling
+
+# scDesign3 settings
+scdesign3:
+  family: "nb"  # Negative Binomial
+  copula: "gaussian"  # Faster than vine
+  mu_formula_base: "celltype"  # Will add batch/condition automatically
+  sigma_formula: "1"  # Constant dispersion
+  n_cores: 4
+  random_seed: 42

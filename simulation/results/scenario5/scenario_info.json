@@ -1,0 +1,16 @@
+{
+  "name": "Strong confounding (challenging)",
+  "description": "Batch and condition are highly correlated",
+  "n_cells": 8000,
+  "n_genes": 3000,
+  "n_batches": 3,
+  "design_type": "strongly_confounded",
+  "batch_effect_strength": "strong",
+  "batch_effect_multiplier": 0.5,
+  "biological_effect_strength": "strong",
+  "n_de_genes": 600,
+  "de_gene_fraction": 0.2,
+  "has_counts_no_batch": true,
+  "family": "nb",
+  "zero_inflation_prob": 0
+}

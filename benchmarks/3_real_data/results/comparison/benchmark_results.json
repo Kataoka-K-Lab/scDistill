@@ -1,0 +1,21 @@
+{
+  "timestamp": "2026-01-04T00:58:20.665649",
+  "scvi_ilisi": 0.10183429718017578,
+  "scvi_silhouette_batch": 1.0,
+  "scvi_condition_asw": 0.5103530380874872,
+  "scvi_nmi": 0.6422525704985627,
+  "scvi_ari": 0.26951847346022706,
+  "scdistill_ilisi": 0.029545187950134277,
+  "scdistill_silhouette_batch": 1.0,
+  "scdistill_condition_asw": 0.5271077007055283,
+  "scdistill_nmi": 0.6593490344263447,
+  "scdistill_ari": 0.39264415295869287,
+  "scvi_de_total": 158,
+  "scvi_de_up": "158",
+  "scvi_de_down": "0",
+  "scdistill_de_total": 0,
+  "scdistill_de_up": "0",
+  "scdistill_de_down": "0",
+  "de_overlap": 0,
+  "de_jaccard": 0.0
+}

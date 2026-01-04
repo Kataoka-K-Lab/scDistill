@@ -1,0 +1,16 @@
+{
+  "name": "Weak confounding",
+  "description": "Partial correlation between batch and condition",
+  "n_cells": 8000,
+  "n_genes": 3000,
+  "n_batches": 3,
+  "design_type": "weakly_confounded",
+  "batch_effect_strength": "medium",
+  "batch_effect_multiplier": 0.3,
+  "biological_effect_strength": "strong",
+  "n_de_genes": 600,
+  "de_gene_fraction": 0.2,
+  "has_counts_no_batch": true,
+  "family": "nb",
+  "zero_inflation_prob": 0
+}

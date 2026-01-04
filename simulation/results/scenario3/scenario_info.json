@@ -1,0 +1,16 @@
+{
+  "name": "Imbalanced batches (non-confounded)",
+  "description": "4 batches with unequal sizes but balanced conditions within each",
+  "n_cells": 10000,
+  "n_genes": 3000,
+  "n_batches": 4,
+  "design_type": "imbalanced_batches_balanced_within",
+  "batch_effect_strength": "medium",
+  "batch_effect_multiplier": 0.3,
+  "biological_effect_strength": "strong",
+  "n_de_genes": 600,
+  "de_gene_fraction": 0.2,
+  "has_counts_no_batch": true,
+  "family": "nb",
+  "zero_inflation_prob": 0
+}

@@ -1,0 +1,16 @@
+{
+  "name": "ZINB distribution (zero-inflated)",
+  "description": "Using Zero-Inflated Negative Binomial for realistic dropout modeling",
+  "n_cells": 5000,
+  "n_genes": 2000,
+  "n_batches": 2,
+  "design_type": "balanced",
+  "batch_effect_strength": "medium",
+  "batch_effect_multiplier": 0.3,
+  "biological_effect_strength": "strong",
+  "n_de_genes": 400,
+  "de_gene_fraction": 0.2,
+  "has_counts_no_batch": true,
+  "family": "zinb",
+  "zero_inflation_prob": 0.3
+}
