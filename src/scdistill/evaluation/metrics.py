@@ -1,16 +1,30 @@
-"""Wrapper functions for scib-metrics.
+"""Wrapper functions for scib-metrics with DistillBenchmarker.
 
-This module provides convenient wrappers around scib-metrics functions
-for computing batch correction and biological conservation metrics.
+This module provides:
+1. DistillBenchmarker: scIB-compatible benchmarker with covariate conservation
+2. Convenient wrappers around scib-metrics functions
 
-All functions support two calling conventions:
-1. Raw numpy arrays: compute_X(embedding, labels, ...)
-2. AnnData object: compute_X(adata, batch_key, embedding_key, ...)
+DistillBenchmarker Usage
+------------------------
+>>> from scdistill.evaluation import DistillBenchmarker
+>>>
+>>> bm = DistillBenchmarker(
+...     adata,
+...     batch_key="batch",
+...     label_key="celltype",
+...     embedding_obsm_keys=["X_pca", "X_emb"],
+...     covariate_key="condition",  # scDistill extension
+... )
+>>> bm.benchmark()
+>>> results = bm.get_results()
+>>>
+>>> # Access underlying scIB Benchmarker
+>>> scib_bm = bm.scib
 """
 
 import numpy as np
 import pandas as pd
-from typing import Optional, Dict, Any, Union
+from typing import Optional, Dict, Any, Union, List
 from anndata import AnnData
 
 # scib-metrics imports
@@ -27,9 +41,13 @@ try:
         graph_connectivity,
         kbet_per_label,
     )
+    from scib_metrics.benchmark import Benchmarker, BioConservation, BatchCorrection
     SCIB_AVAILABLE = True
 except ImportError:
     SCIB_AVAILABLE = False
+    Benchmarker = None
+    BioConservation = None
+    BatchCorrection = None
 
 
 def check_scib_available():
@@ -38,6 +56,212 @@ def check_scib_available():
         raise ImportError(
             "scib-metrics is required for this function. "
             "Install with: pip install scib-metrics"
+        )
+
+
+# =============================================================================
+# DistillBenchmarker
+# =============================================================================
+
+class DistillBenchmarker:
+    """Benchmarker for scDistill with scIB metrics + covariate conservation.
+
+    Wraps scib-metrics Benchmarker and extends it with covariate conservation
+    metrics for evaluating batch correction methods that preserve biological
+    covariates.
+
+    Parameters
+    ----------
+    adata : AnnData
+        Annotated data matrix.
+    batch_key : str
+        Column in adata.obs with batch labels.
+    label_key : str
+        Column in adata.obs with cell type labels.
+    embedding_obsm_keys : list of str
+        Keys in adata.obsm for embeddings to evaluate.
+    covariate_key : str, optional
+        Column in adata.obs with covariate labels (e.g., condition, treatment).
+        If provided, covariate conservation metrics are computed.
+    bio_conservation_metrics : BioConservation, optional
+        scIB BioConservation configuration. Uses default if None.
+    batch_correction_metrics : BatchCorrection, optional
+        scIB BatchCorrection configuration. Uses default if None.
+    n_jobs : int, default=-1
+        Number of parallel jobs.
+
+    Attributes
+    ----------
+    scib : Benchmarker
+        Underlying scib-metrics Benchmarker object.
+
+    Examples
+    --------
+    >>> bm = DistillBenchmarker(
+    ...     adata,
+    ...     batch_key="batch",
+    ...     label_key="celltype",
+    ...     embedding_obsm_keys=["X_pca", "X_corrected"],
+    ...     covariate_key="condition",
+    ... )
+    >>> bm.benchmark()
+    >>> results = bm.get_results()
+    >>>
+    >>> # Access scIB Benchmarker directly
+    >>> scib_results = bm.scib.get_results()
+    """
+
+    def __init__(
+        self,
+        adata: AnnData,
+        batch_key: str,
+        label_key: str,
+        embedding_obsm_keys: List[str],
+        covariate_key: Optional[str] = None,
+        bio_conservation_metrics: Optional["BioConservation"] = None,
+        batch_correction_metrics: Optional["BatchCorrection"] = None,
+        n_jobs: int = -1,
+    ):
+        check_scib_available()
+
+        self.adata = adata
+        self.batch_key = batch_key
+        self.label_key = label_key
+        self.embedding_obsm_keys = embedding_obsm_keys
+        self.covariate_key = covariate_key
+        self.n_jobs = n_jobs
+
+        # Create underlying scIB Benchmarker
+        self._benchmarker = Benchmarker(
+            adata,
+            batch_key=batch_key,
+            label_key=label_key,
+            embedding_obsm_keys=embedding_obsm_keys,
+            bio_conservation_metrics=bio_conservation_metrics or BioConservation(),
+            batch_correction_metrics=batch_correction_metrics or BatchCorrection(),
+            n_jobs=n_jobs,
+        )
+
+        self._covariate_results: Optional[pd.DataFrame] = None
+        self._is_benchmarked = False
+
+    @property
+    def scib(self) -> "Benchmarker":
+        """Access the underlying scib-metrics Benchmarker object."""
+        return self._benchmarker
+
+    def benchmark(self) -> None:
+        """Run benchmarking on all embeddings.
+
+        Computes:
+        1. scIB batch correction metrics
+        2. scIB bio conservation metrics
+        3. Covariate conservation metrics (if covariate_key provided)
+        """
+        # Run scIB benchmark
+        self._benchmarker.benchmark()
+
+        # Compute covariate conservation metrics if requested
+        if self.covariate_key is not None:
+            self._compute_covariate_metrics()
+
+        self._is_benchmarked = True
+
+    def _compute_covariate_metrics(self) -> None:
+        """Compute covariate conservation metrics for all embeddings."""
+        from .covariate import compute_condition_asw
+
+        results = {}
+        covariate_labels = self.adata.obs[self.covariate_key].values
+
+        for key in self.embedding_obsm_keys:
+            if key not in self.adata.obsm:
+                continue
+
+            embedding = np.asarray(self.adata.obsm[key])
+
+            # Compute condition ASW
+            try:
+                condition_asw = compute_condition_asw(
+                    embedding, covariate_labels, rescale=True
+                )
+            except Exception:
+                condition_asw = np.nan
+
+            results[key] = {"Condition ASW": condition_asw}
+
+        self._covariate_results = pd.DataFrame(results).T
+
+    def get_results(
+        self,
+        min_max_scale: bool = False,
+        include_covariate: bool = True,
+    ) -> pd.DataFrame:
+        """Get benchmark results as DataFrame.
+
+        Parameters
+        ----------
+        min_max_scale : bool, default=False
+            Scale metrics to [0, 1] range.
+        include_covariate : bool, default=True
+            Include covariate conservation metrics (if available).
+
+        Returns
+        -------
+        results : pd.DataFrame
+            Results with embeddings as rows and metrics as columns.
+            Includes 'Total' column with overall score.
+        """
+        if not self._is_benchmarked:
+            raise ValueError("Call benchmark() first")
+
+        # Get scIB results
+        scib_results = self._benchmarker.get_results(min_max_scale=min_max_scale)
+
+        # Merge with covariate results if available
+        if include_covariate and self._covariate_results is not None:
+            # Add covariate metrics
+            for col in self._covariate_results.columns:
+                scib_results[col] = self._covariate_results[col]
+
+            # Recalculate total score including covariate metrics
+            # Using 0.4 batch + 0.4 bio + 0.2 covariate weighting
+            numeric_cols = scib_results.select_dtypes(include=[np.number]).columns
+            if "Total" in scib_results.columns:
+                # Get batch and bio scores
+                batch_score = scib_results.get("Batch correction", np.nan)
+                bio_score = scib_results.get("Bio conservation", np.nan)
+                cov_score = self._covariate_results.mean(axis=1)
+
+                # Recalculate with covariate
+                scib_results["Covariate conservation"] = cov_score
+                scib_results["Total"] = (
+                    0.4 * batch_score.fillna(0)
+                    + 0.4 * bio_score.fillna(0)
+                    + 0.2 * cov_score.fillna(0)
+                )
+
+        return scib_results
+
+    def plot_results(self, **kwargs) -> None:
+        """Plot benchmark results using scIB's plotting.
+
+        Parameters
+        ----------
+        **kwargs
+            Passed to scIB Benchmarker.plot_results().
+        """
+        if not self._is_benchmarked:
+            raise ValueError("Call benchmark() first")
+        self._benchmarker.plot_results(**kwargs)
+
+    def __repr__(self) -> str:
+        return (
+            f"DistillBenchmarker("
+            f"batch_key='{self.batch_key}', "
+            f"label_key='{self.label_key}', "
+            f"covariate_key={repr(self.covariate_key)}, "
+            f"embeddings={self.embedding_obsm_keys})"
         )
 
 

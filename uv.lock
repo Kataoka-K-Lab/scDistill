@@ -1953,6 +1953,19 @@ wheels = [
 ]
 
 [[package]]
+name = "pycombat"
+version = "0.20"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "scikit-learn" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/be/05/c19cb6832f0edb96b12fe2f664447f66b28b88df00d856ce91a8197aedea/pycombat-0.20.tar.gz", hash = "sha256:4ca38f01c0eb5e3ae79a243e22f464385efc85a67fb739b504116c14160d414b", size = 6185, upload-time = "2022-01-06T23:13:25.674Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d4/be/e7bc844f503ac41b482a855a6a86260443d0cb2710dcd06cd895993b216f/pycombat-0.20-py3-none-any.whl", hash = "sha256:5b7db9a2a13375760caf9460f37844f3cc0d318bab8434bcf72a7ff8cb978b41", size = 6303, upload-time = "2022-01-06T23:13:24.524Z" },
+]
+
+[[package]]
 name = "pygments"
 version = "2.19.2"
 source = { registry = "https://pypi.org/simple" }
@@ -2186,6 +2199,7 @@ dependencies = [
     { name = "matplotlib" },
     { name = "numpy" },
     { name = "pandas" },
+    { name = "pycombat" },
     { name = "scanorama" },
     { name = "scanpy" },
     { name = "scgen" },
@@ -2209,6 +2223,7 @@ requires-dist = [
     { name = "matplotlib", specifier = ">=3.7.0" },
     { name = "numpy", specifier = ">=1.24.0" },
     { name = "pandas", specifier = ">=2.0.0" },
+    { name = "pycombat", specifier = ">=0.20" },
     { name = "scanorama", specifier = ">=1.7.4" },
     { name = "scanpy", specifier = ">=1.10.0" },
     { name = "scgen", specifier = ">=2.1.0" },

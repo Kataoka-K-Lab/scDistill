@@ -22,6 +22,7 @@ dependencies = [
     "bbknn>=1.6.0",
     "scgen>=2.1.0",
     "scanorama>=1.7.4",
+    "pycombat>=0.20",
 ]
 
 [project.optional-dependencies]

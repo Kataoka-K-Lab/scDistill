@@ -172,11 +172,7 @@ class Distiller:
         max_epochs: int = 200,
         lr: float = 1e-3,
         lambda_cosine: float = 2.0,
-        lambda_norm: float = 0.0,
-        lambda_corr: float = 1.0,  # Phase 3: Gene-wise correlation loss weight (DEFAULT)
-        lambda_nonneg: float = 0.0,  # Non-negative penalty for MSE decoder
-        use_loading_weights: bool = False,  # Phase 4: Use PCA loading weights
-        loading_weight_floor: float = 0.1,  # Phase 4: Minimum gene weight
+        lambda_corr: float = 1.0,
         early_stopping: bool = True,
         patience: int = 10,
         verbose: bool = True,
@@ -210,19 +206,6 @@ class Distiller:
 
             Recommended configuration:
             >>> model.train(lambda_cosine=2.0, lambda_corr=1.0)
-        lambda_nonneg : float, default=0.0
-            Non-negative penalty weight for MSE decoder outputs.
-            Penalizes negative values in reconstruction: mean(ReLU(-X_recon)^2)
-            Only applies when reconstruction_loss='mse' (ignored for ZINB).
-            Recommended range: 1.0-10.0 for reducing negative outputs.
-            >>> model.train(lambda_nonneg=10.0)  # Reduce negative values
-        use_loading_weights : bool, default=False
-            **EXPERIMENTAL**: Weight genes by PCA loading importance.
-            Default False. May amplify batch effects if teacher (Harmony)
-            mixes conditions aggressively. Use with caution.
-        loading_weight_floor : float, default=0.1
-            Minimum weight for genes when use_loading_weights=True.
-            Only relevant if use_loading_weights=True.
         early_stopping : bool, default=True
             Stop training when loss stops improving.
         patience : int, default=10
@@ -393,9 +376,6 @@ class Distiller:
             else:
                 self._train_indices = None
 
-            # No gene weights for ZINB (PCA loadings not available)
-            gene_weights = None
-
             # No normalization needed - Z and Z_teacher are in same space
             normalize = False
 
@@ -440,25 +420,6 @@ class Distiller:
 
             if verbose:
                 print(f"  Teacher shape: {self._Z_teacher.shape}")
-
-            # === Step 2.5: Compute gene weights from PCA loadings (Phase 4) ===
-            gene_weights = None
-            if use_loading_weights and lambda_corr > 0:
-                if 'PCs' in self.adata.varm and 'pca' in self.adata.uns:
-                    from .nn.distillation import compute_loading_weights
-                    loadings = self.adata.varm['PCs']
-                    var_ratio = self.adata.uns['pca']['variance_ratio']
-                    gene_weights = compute_loading_weights(
-                        loadings, var_ratio,
-                        n_top_pcs=self.n_latent,
-                        floor=loading_weight_floor
-                    )
-                    if verbose:
-                        print(f"\n[Phase 4] Computing gene importance from PCA loadings...")
-                        print(f"  Loading weights: min={gene_weights.min():.4f}, max={gene_weights.max():.4f}")
-                else:
-                    if verbose:
-                        print("  Warning: PCA not found in adata, using uniform weights")
 
             # === Prepare raw counts and library size for NB mode ===
             X_raw_train = None
@@ -560,10 +521,7 @@ class Distiller:
             learning_rate=lr,
             lambda_recon=1.0,
             lambda_cosine=lambda_cosine,
-            lambda_norm=lambda_norm,
-            lambda_corr=lambda_corr,  # Phase 3: Gene-wise correlation loss
-            lambda_nonneg=lambda_nonneg,  # Non-negative penalty (MSE only)
-            gene_weights=gene_weights,  # Phase 4: Gene importance weights
+            lambda_corr=lambda_corr,
             X_raw=X_raw_train,  # Raw counts for NB loss
             library_size=library_size_train,  # Library size for NB
             normalize_teacher=normalize,
@@ -586,12 +544,8 @@ class Distiller:
             print(f"  Distillation: {self.history['loss_distillation'][-1]:.4f}")
             if lambda_cosine > 0:
                 print(f"  Cosine: {self.history['loss_cosine'][-1]:.4f}")
-            if lambda_norm > 0:
-                print(f"  Norm: {self.history['loss_norm'][-1]:.4f}")
             if lambda_corr > 0:
                 print(f"  Correlation: {self.history['loss_corr'][-1]:.4f}")
-            if lambda_nonneg > 0:
-                print(f"  Non-neg penalty: {self.history['loss_nonneg'][-1]:.6f}")
             print(f"  Reconstruction: {self.history['loss_reconstruction'][-1]:.4f}")
             print("=" * 60)
 

@@ -1,38 +1,37 @@
 """fastMNN teacher for batch correction.
 
-Uses the batchelor R package via wrapper.
+Uses the batchelor R package for mutual nearest neighbor batch correction.
 """
 
 import numpy as np
 import pandas as pd
 from typing import Optional
 from pathlib import Path
-import sys
 
-from .base import BaseTeacher
+from .base import BaseTeacher, RScriptRunner
 
 
 class FastMNNTeacher(BaseTeacher):
     """fastMNN batch correction teacher.
 
-    Uses mutual nearest neighbors for batch correction.
-    Requires R and the batchelor package.
+    Uses mutual nearest neighbors (MNN) for batch correction via the
+    batchelor R package.
 
     Note: fastMNN produces small-scale embeddings, so needs_normalization=True.
 
     Parameters
     ----------
     k : int, default=20
-        Number of nearest neighbors.
+        Number of nearest neighbors for MNN.
     d : int, default=50
         Number of PCA dimensions.
-    rscript_path : str
+    rscript_path : str, default="Rscript"
         Path to Rscript executable.
 
     Examples
     --------
     >>> teacher = FastMNNTeacher()
-    >>> Z_corrected = teacher.fit_transform(X_pca, batch_labels, adata=adata)
+    >>> Z_corrected = teacher.fit_transform(X_pca, batch_labels, adata=adata, batch_key="batch")
     """
 
     name = "fastMNN"
@@ -42,13 +41,12 @@ class FastMNNTeacher(BaseTeacher):
         self,
         k: int = 20,
         d: int = 50,
-        rscript_path: str = "/usr/local/bin/Rscript",
+        rscript_path: str = "Rscript",
     ):
         super().__init__()
         self.k = k
         self.d = d
-        self.rscript_path = rscript_path
-        self._wrapper = None
+        self.runner = RScriptRunner(rscript_path)
 
     def fit_transform(
         self,
@@ -73,7 +71,7 @@ class FastMNNTeacher(BaseTeacher):
             Cell metadata.
         verbose : bool
             Print progress.
-        adata : AnnData, optional
+        adata : AnnData
             Full AnnData object. Required for fastMNN.
         batch_key : str
             Key in adata.obs for batch labels.
@@ -89,47 +87,127 @@ class FastMNNTeacher(BaseTeacher):
                 "Pass adata=adata to fit_transform()."
             )
 
-        # Import wrapper from benchmarks/4_bench_others/wrappers
-        wrapper_dir = Path(__file__).parent.parent.parent.parent / "benchmarks/4_bench_others"
-        wrapper_path = wrapper_dir / "wrappers"
-        if str(wrapper_dir) not in sys.path:
-            sys.path.insert(0, str(wrapper_dir))
-        if str(wrapper_path) not in sys.path:
-            sys.path.insert(0, str(wrapper_path))
-
-        from wrappers.fastmnn_wrapper import fastMNNWrapper
-
         if verbose:
             print(f"{self.name}: k={self.k}, d={self.d}")
 
-        # Run fastMNN via wrapper
-        self._wrapper = fastMNNWrapper(
-            k=self.k,
-            d=self.d,
-            rscript_path=self.rscript_path
-        )
-        self._wrapper.train(adata, batch_key=batch_key)
-        adata_corrected = self._wrapper.correct(adata)
+        # Create temp directory
+        self.runner.create_temp_dir("fastmnn_")
 
-        # Extract embeddings
-        if "X_emb" in adata_corrected.obsm:
-            self.Z_corrected = adata_corrected.obsm["X_emb"]
-        else:
-            raise ValueError("fastMNN did not produce embeddings (X_emb)")
+        try:
+            # Save data for R
+            expr_path = self.runner.temp_dir / "expression.csv"
+            obs_path = self.runner.temp_dir / "obs.csv"
 
-        self._is_fitted = True
+            X = adata.X
+            if hasattr(X, "toarray"):
+                X = X.toarray()
+            expr_df = pd.DataFrame(X, index=adata.obs_names, columns=adata.var_names)
+            expr_df.to_csv(expr_path)
+            adata.obs.to_csv(obs_path)
 
-        if verbose:
-            print(f"  Corrected shape: {self.Z_corrected.shape}")
-            norm = np.mean(np.linalg.norm(self.Z_corrected, axis=1))
-            print(f"  Mean L2 norm: {norm:.4f} (small scale - normalization needed)")
+            # Generate and run R script
+            r_script = self._generate_r_script(
+                expr_path=expr_path,
+                obs_path=obs_path,
+                batch_key=batch_key,
+            )
+            script_path = self.runner.temp_dir / "run_fastmnn.R"
+            script_path.write_text(r_script)
 
-        return self.Z_corrected
+            if verbose:
+                print("  Running fastMNN via batchelor...")
+
+            self.runner.run_r_script(script_path, verbose=verbose)
+
+            # Load results
+            embedding_df = pd.read_csv(
+                self.runner.temp_dir / "embedding.csv", index_col=0
+            )
+
+            # Reorder to match original cell order
+            if not all(idx in embedding_df.index for idx in adata.obs_names):
+                embedding_df.index = adata.obs_names
+            else:
+                embedding_df = embedding_df.loc[adata.obs_names]
+
+            self.Z_corrected = embedding_df.values
+            self._is_fitted = True
+
+            if verbose:
+                print(f"  Corrected shape: {self.Z_corrected.shape}")
+                norm = np.mean(np.linalg.norm(self.Z_corrected, axis=1))
+                print(f"  Mean L2 norm: {norm:.4f} (small scale - normalization needed)")
+
+            return self.Z_corrected
+
+        finally:
+            # Cleanup temp files
+            self.runner.cleanup()
+
+    def _generate_r_script(
+        self,
+        expr_path: Path,
+        obs_path: Path,
+        batch_key: str,
+    ) -> str:
+        """Generate R script for fastMNN.
+
+        Parameters
+        ----------
+        expr_path : Path
+            Path to expression matrix CSV.
+        obs_path : Path
+            Path to obs metadata CSV.
+        batch_key : str
+            Batch column name.
+
+        Returns
+        -------
+        str
+            R script content.
+        """
+        return f'''
+suppressPackageStartupMessages({{
+    library(batchelor)
+    library(SingleCellExperiment)
+}})
+
+cat("Loading data...\\n")
+expr <- read.csv("{expr_path}", row.names=1, check.names=FALSE)
+obs <- read.csv("{obs_path}", row.names=1, stringsAsFactors=FALSE)
+
+# Transpose: genes x cells
+expr_t <- t(as.matrix(expr))
+
+cat("Creating SingleCellExperiment...\\n")
+sce <- SingleCellExperiment(assays=list(logcounts=expr_t))
+colData(sce) <- DataFrame(obs)
+
+# Get batch labels
+batch_labels <- obs[["{batch_key}"]]
+unique_batches <- unique(batch_labels)
+
+cat("Running fastMNN on", length(unique_batches), "batches...\\n")
+
+# Run fastMNN
+mnn_result <- fastMNN(sce, batch=batch_labels, k={self.k}, d={self.d})
+
+cat("Extracting results...\\n")
+# Get MNN corrected embeddings
+mnn_embedding <- reducedDim(mnn_result, "corrected")
+
+# Ensure correct cell order (fastMNN preserves order)
+rownames(mnn_embedding) <- rownames(obs)
+
+cat("Saving results...\\n")
+write.csv(mnn_embedding, "{self.runner.temp_dir}/embedding.csv", row.names=TRUE)
+
+cat("fastMNN completed successfully\\n")
+'''
 
     def cleanup(self):
         """Clean up temporary files."""
-        if self._wrapper is not None:
-            self._wrapper.cleanup()
+        self.runner.cleanup()
 
     def __repr__(self) -> str:
         return f"FastMNNTeacher(k={self.k}, d={self.d})"

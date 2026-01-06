@@ -309,13 +309,13 @@ def differential_expression_pseudobulk(
 
     # Summary statistics
     n_de = is_de.sum()
-    n_up = ((lfc > lfc_threshold) & (fdr < fdr_threshold)).sum()
-    n_down = ((lfc < -lfc_threshold) & (fdr < fdr_threshold)).sum()
+    n_up = ((lfc > lfc_threshold_used) & (fdr < fdr_threshold)).sum()
+    n_down = ((lfc < -lfc_threshold_used) & (fdr < fdr_threshold)).sum()
     n_sig_fdr = (fdr < fdr_threshold).sum()
 
     print(f"\n  ✓ Mean |LFC|: {np.mean(np.abs(lfc)):.4f}")
     print(f"  ✓ FDR < {fdr_threshold}: {n_sig_fdr} genes")
-    print(f"  ✓ DE genes (|LFC| > {lfc_threshold}, FDR < {fdr_threshold}): {n_de}")
+    print(f"  ✓ DE genes (|LFC| > {lfc_threshold_used:.4f}, FDR < {fdr_threshold}): {n_de}")
     print(f"    - UP (Group2 > Group1): {n_up}")
     print(f"    - DOWN (Group2 < Group1): {n_down}")
 

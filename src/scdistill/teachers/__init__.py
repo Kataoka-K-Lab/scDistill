@@ -5,10 +5,11 @@ Their corrected embeddings serve as teaching signals for the MLP student.
 
 Available Teachers:
 - HarmonyTeacher: Harmony with covariate protection (default, needs_normalization=False)
+- CombatTeacher: ComBat batch correction (needs_normalization=False)
+- ScanoramaTeacher: Scanorama integration (needs_normalization=False)
 - FastMNNTeacher: fastMNN batch correction (requires: R, batchelor, needs_normalization=True)
 - LIGERTeacher: LIGER integration (requires: R, rliger, needs_normalization=True)
 - SymphonyTeacher: Symphony reference-based (requires: R, symphony, needs_normalization=False)
-- MNNTeacher: Mutual nearest neighbors (requires: mnnpy)
 
 Each teacher has a `needs_normalization` property indicating whether its embeddings
 need to be normalized before distillation (due to small-scale output).
@@ -26,24 +27,36 @@ Example
 >>> print(teacher.needs_normalization)  # True
 """
 
-from .base import BaseTeacher
+from .base import (
+    BaseTeacher,
+    RScriptRunner,
+    generate_r_header,
+    generate_data_loading_code,
+    generate_data_saving_code,
+)
 from .harmony import HarmonyTeacher
 from .fastmnn import FastMNNTeacher
 from .liger import LIGERTeacher
 from .symphony import SymphonyTeacher
-from .mnn import MNNTeacher
 from .combat import CombatTeacher
 from .scanorama import ScanoramaTeacher
 
 __all__ = [
+    # Base classes and utilities
     'BaseTeacher',
+    'RScriptRunner',
+    'generate_r_header',
+    'generate_data_loading_code',
+    'generate_data_saving_code',
+    # Python-based teachers
     'HarmonyTeacher',
+    'CombatTeacher',
+    'ScanoramaTeacher',
+    # R-based teachers
     'FastMNNTeacher',
     'LIGERTeacher',
     'SymphonyTeacher',
-    'MNNTeacher',
-    'CombatTeacher',
-    'ScanoramaTeacher',
+    # Registry
     'TEACHER_REGISTRY',
     'get_available_teachers',
     'get_teacher_config',
@@ -68,12 +81,6 @@ TEACHER_REGISTRY = {
         "kwargs": {},
         "requires_r": False,
         "description": "Scanorama integration",
-    },
-    "MNN": {
-        "class": MNNTeacher,
-        "kwargs": {},
-        "requires_r": False,
-        "description": "Mutual nearest neighbors",
     },
     "fastMNN": {
         "class": FastMNNTeacher,

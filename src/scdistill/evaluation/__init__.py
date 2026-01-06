@@ -1,7 +1,11 @@
 """Evaluation module for scDistill.
 
-This module provides comprehensive evaluation metrics for batch correction,
+This module provides evaluation metrics for batch correction,
 extending scib-metrics with Covariate Conservation metrics.
+
+Main Classes
+------------
+- DistillBenchmarker: scIB-compatible benchmarker with covariate conservation
 
 Three metric categories:
 1. Batch Correction: iLISI, KBET, Graph connectivity, PCR, Silhouette batch
@@ -10,18 +14,20 @@ Three metric categories:
 
 Example
 -------
->>> from scdistill.evaluation import DistillBenchmarker, CovariateConservation
+>>> from scdistill.evaluation import DistillBenchmarker
 >>>
 >>> bm = DistillBenchmarker(
 ...     adata,
 ...     batch_key="batch",
-...     label_key="cell_type",
-...     condition_key="condition",
-...     embedding_obsm_keys=["Harmony_Teacher", "Harmony_Student"],
+...     label_key="celltype",
+...     embedding_obsm_keys=["X_pca", "X_corrected"],
+...     covariate_key="condition",
 ... )
 >>> bm.benchmark()
->>> df = bm.get_results()
->>> bm.plot_results_table()
+>>> results = bm.get_results()
+>>>
+>>> # Access underlying scIB Benchmarker
+>>> scib_bm = bm.scib
 """
 
 from .covariate import (
@@ -37,23 +43,15 @@ from .covariate import (
     compute_deg_f1_vs_ground_truth,
     compute_expression_correlation,
     compute_batch_removal_score,
-    # Effect size preservation metrics (NEW)
+    # Effect size preservation metrics
     compute_effect_size_preservation,
     compute_marker_preservation,
     compute_effect_variance_by_magnitude,
 )
-from .simulation import (
-    generate_simulation_data,
-    load_simulation_data,
-    regenerate_existing_scenario,
-)
-from .benchmarker import DistillBenchmarker
-from .visualization import (
-    plot_results_table,
-    plot_teacher_student_comparison,
-    create_summary_figure,
-)
 from .metrics import (
+    # DistillBenchmarker
+    DistillBenchmarker,
+    # Individual metric functions
     compute_all_metrics,
     compute_silhouette_batch,
     compute_ilisi,
@@ -69,6 +67,8 @@ from .metrics import (
 )
 
 __all__ = [
+    # Main class
+    "DistillBenchmarker",
     # Covariate Conservation
     "CovariateConservation",
     "compute_condition_asw",
@@ -81,20 +81,10 @@ __all__ = [
     "compute_deg_f1_vs_ground_truth",
     "compute_expression_correlation",
     "compute_batch_removal_score",
-    # Effect size preservation metrics (NEW)
+    # Effect size preservation metrics
     "compute_effect_size_preservation",
     "compute_marker_preservation",
     "compute_effect_variance_by_magnitude",
-    # Simulation
-    "generate_simulation_data",
-    "load_simulation_data",
-    "regenerate_existing_scenario",
-    # Benchmarker
-    "DistillBenchmarker",
-    # Visualization
-    "plot_results_table",
-    "plot_teacher_student_comparison",
-    "create_summary_figure",
     # scib-metrics wrappers
     "compute_all_metrics",
     "compute_silhouette_batch",
