@@ -83,6 +83,7 @@ fig2b <- direction_data %>%
 
 # ============================================================
 # Figure 2C: Precision-Recall Trade-off
+# Uses shapes instead of text labels for clarity
 # ============================================================
 
 pr_data <- de_data %>%
@@ -90,9 +91,14 @@ pr_data <- de_data %>%
   select(scenario, metric_short, value) %>%
   pivot_wider(names_from = metric_short, values_from = value)
 
-fig2c <- ggplot(pr_data, aes(x = Recall, y = Precision, color = scenario)) +
-  geom_point(size = 5) +
-  geom_text(aes(label = scenario), vjust = -1, size = 3, show.legend = FALSE) +
+# Define shapes for scenarios
+scenario_shapes <- c(
+  "scenario1" = 16, "scenario2" = 17, "scenario3" = 15,
+  "scenario4" = 18, "scenario5" = 8, "scenario6" = 4
+)
+
+fig2c <- ggplot(pr_data, aes(x = Recall, y = Precision,
+                              color = scenario, shape = scenario)) +
   # Add isometric F1 curves (adjusted for high-performance range)
   stat_function(
     fun = function(r) 2 * 0.7 * r / (0.7 + r),
@@ -110,17 +116,23 @@ fig2c <- ggplot(pr_data, aes(x = Recall, y = Precision, color = scenario)) +
     fun = function(r) 2 * 0.95 * r / (0.95 + r),
     linetype = "dotted", color = "gray40", n = 100
   ) +
-  scale_color_manual(values = scenario_colors) +
+  geom_point(size = 5, stroke = 1.5) +
+  scale_color_manual(values = scenario_colors, name = "Scenario") +
+  scale_shape_manual(values = scenario_shapes, name = "Scenario") +
   scale_x_continuous(limits = c(0, 1.05), expand = c(0.02, 0.02)) +
   scale_y_continuous(limits = c(0, 1.05), expand = c(0.02, 0.02)) +
   labs(
     title = "Precision-Recall Trade-off",
     subtitle = "Dotted lines: iso-F1 curves (0.7, 0.8, 0.9, 0.95)",
     x = "Recall",
-    y = "Precision",
-    color = "Scenario"
+    y = "Precision"
   ) +
   theme_benchmark() +
+  theme(legend.position = "right") +
+  guides(
+    color = guide_legend(override.aes = list(size = 5)),
+    shape = guide_legend(override.aes = list(size = 5))
+  ) +
   coord_fixed()
 
 # ============================================================

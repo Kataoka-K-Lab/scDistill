@@ -35,34 +35,62 @@ scenario_labels <- c(
 )
 
 # ==============================================================================
-# Figure 1: DE Detection Performance
+# Figure 1: DE Detection Performance (with Accuracy)
 # ==============================================================================
 
-df_de <- df_raw %>%
-  select(scenario,
-         scvi_de_precision, scvi_de_recall, scvi_de_f1,
-         scdistill_de_precision, scdistill_de_recall, scdistill_de_f1) %>%
-  pivot_longer(-scenario, names_to = "metric_model", values_to = "value") %>%
-  separate(metric_model, into = c("model", "de", "metric"), sep = "_") %>%
-  select(-de) %>%
-  mutate(
-    model = case_when(
-      model == "scvi" ~ "scVI",
-      model == "scdistill" ~ "scDistill"
-    ),
-    metric = case_when(
-      metric == "precision" ~ "Precision",
-      metric == "recall" ~ "Recall",
-      metric == "f1" ~ "F1 Score"
-    ),
-    metric = factor(metric, levels = c("Precision", "Recall", "F1 Score")),
-    scenario_label = scenario_labels[scenario],
-    scenario_label = factor(scenario_label, levels = scenario_labels)
-  )
+# Check if accuracy columns exist, if not calculate from available data
+has_accuracy <- all(c("scvi_de_accuracy", "scdistill_de_accuracy") %in% names(df_raw))
+
+if (has_accuracy) {
+  df_de <- df_raw %>%
+    select(scenario,
+           scvi_de_precision, scvi_de_recall, scvi_de_f1, scvi_de_accuracy,
+           scdistill_de_precision, scdistill_de_recall, scdistill_de_f1, scdistill_de_accuracy) %>%
+    pivot_longer(-scenario, names_to = "metric_model", values_to = "value") %>%
+    separate(metric_model, into = c("model", "de", "metric"), sep = "_") %>%
+    select(-de) %>%
+    mutate(
+      model = case_when(
+        model == "scvi" ~ "scVI",
+        model == "scdistill" ~ "scDistill"
+      ),
+      metric = case_when(
+        metric == "precision" ~ "Precision",
+        metric == "recall" ~ "Recall",
+        metric == "f1" ~ "F1 Score",
+        metric == "accuracy" ~ "Accuracy"
+      ),
+      metric = factor(metric, levels = c("Accuracy", "Precision", "Recall", "F1 Score")),
+      scenario_label = scenario_labels[scenario],
+      scenario_label = factor(scenario_label, levels = scenario_labels)
+    )
+} else {
+  df_de <- df_raw %>%
+    select(scenario,
+           scvi_de_precision, scvi_de_recall, scvi_de_f1,
+           scdistill_de_precision, scdistill_de_recall, scdistill_de_f1) %>%
+    pivot_longer(-scenario, names_to = "metric_model", values_to = "value") %>%
+    separate(metric_model, into = c("model", "de", "metric"), sep = "_") %>%
+    select(-de) %>%
+    mutate(
+      model = case_when(
+        model == "scvi" ~ "scVI",
+        model == "scdistill" ~ "scDistill"
+      ),
+      metric = case_when(
+        metric == "precision" ~ "Precision",
+        metric == "recall" ~ "Recall",
+        metric == "f1" ~ "F1 Score"
+      ),
+      metric = factor(metric, levels = c("Precision", "Recall", "F1 Score")),
+      scenario_label = scenario_labels[scenario],
+      scenario_label = factor(scenario_label, levels = scenario_labels)
+    )
+}
 
 p1 <- ggplot(df_de, aes(x = scenario_label, y = value, fill = model)) +
   geom_col(position = position_dodge(width = 0.8), width = 0.7) +
-  facet_wrap(~metric, ncol = 3) +
+  facet_wrap(~metric, ncol = 4) +
   scale_fill_manual(values = model_colors) +
   scale_y_continuous(limits = c(0, 1.05), breaks = seq(0, 1, 0.25)) +
   labs(
@@ -77,8 +105,8 @@ p1 <- ggplot(df_de, aes(x = scenario_label, y = value, fill = model)) +
     legend.position = "top"
   )
 
-ggsave(file.path(out_dir, "fig1_de_detection.pdf"), p1, width = 12, height = 5)
-ggsave(file.path(out_dir, "fig1_de_detection.png"), p1, width = 12, height = 5, dpi = 300)
+ggsave(file.path(out_dir, "fig1_de_detection.pdf"), p1, width = 14, height = 5)
+ggsave(file.path(out_dir, "fig1_de_detection.png"), p1, width = 14, height = 5, dpi = 300)
 cat("Saved fig1_de_detection\n")
 
 # ==============================================================================
@@ -276,6 +304,7 @@ cat("Saved fig5_performance_diff\n")
 
 # ==============================================================================
 # Figure 6: UMAP Comparison (if available)
+# Now includes celltype coloring and all scenarios (1-6)
 # ==============================================================================
 
 plot_umap_scenario <- function(scenario_name) {
@@ -287,14 +316,20 @@ plot_umap_scenario <- function(scenario_name) {
 
   df_umap_raw <- read_csv(umap_file, show_col_types = FALSE)
 
+  # Check if celltype column exists
+  has_celltype <- "celltype" %in% names(df_umap_raw)
+
   # Reshape data: separate scvi and scdistill UMAP coordinates
+  base_cols <- c("index", "batch", "condition")
+  if (has_celltype) base_cols <- c(base_cols, "celltype")
+
   df_scvi <- df_umap_raw %>%
-    select(index, batch, condition, scvi_UMAP1, scvi_UMAP2) %>%
+    select(all_of(base_cols), scvi_UMAP1, scvi_UMAP2) %>%
     rename(UMAP1 = scvi_UMAP1, UMAP2 = scvi_UMAP2) %>%
     mutate(model = "scVI")
 
   df_scdistill <- df_umap_raw %>%
-    select(index, batch, condition, scdistill_UMAP1, scdistill_UMAP2) %>%
+    select(all_of(base_cols), scdistill_UMAP1, scdistill_UMAP2) %>%
     rename(UMAP1 = scdistill_UMAP1, UMAP2 = scdistill_UMAP2) %>%
     mutate(model = "scDistill")
 
@@ -327,21 +362,45 @@ plot_umap_scenario <- function(scenario_name) {
     theme(legend.position = "bottom") +
     guides(color = guide_legend(override.aes = list(size = 3, alpha = 1)))
 
-  list(condition = p_condition, batch = p_batch)
+  # Plot by celltype (if available)
+  p_celltype <- NULL
+  if (has_celltype) {
+    p_celltype <- df_umap %>%
+      ggplot(aes(x = UMAP1, y = UMAP2, color = celltype)) +
+      geom_point(size = 0.3, alpha = 0.5) +
+      facet_wrap(~model, ncol = 2, scales = "free") +
+      scale_color_brewer(palette = "Dark2") +
+      labs(
+        title = sprintf("%s - Colored by Cell Type", scenario_labels[scenario_name]),
+        color = "Cell Type"
+      ) +
+      theme(legend.position = "bottom") +
+      guides(color = guide_legend(override.aes = list(size = 3, alpha = 1)))
+  }
+
+  list(condition = p_condition, batch = p_batch, celltype = p_celltype)
 }
 
-# Generate UMAP plots for scenario 1-3
-for (s in paste0("scenario", 1:3)) {
+# Generate UMAP plots for all scenarios (1-6)
+for (s in paste0("scenario", 1:6)) {
   plots <- plot_umap_scenario(s)
   if (!is.null(plots)) {
-    p_combined <- plots$condition / plots$batch
+    # Combine plots - include celltype if available
+    if (!is.null(plots$celltype)) {
+      p_combined <- plots$condition / plots$batch / plots$celltype
+      plot_height <- 15
+    } else {
+      p_combined <- plots$condition / plots$batch
+      plot_height <- 10
+    }
+
     ggsave(
       file.path(out_dir, sprintf("fig6_umap_%s.pdf", s)),
-      p_combined, width = 10, height = 10
+      p_combined, width = 10, height = plot_height
     )
     ggsave(
       file.path(out_dir, sprintf("fig6_umap_%s.png", s)),
-      p_combined, width = 10, height = 10, dpi = 300
+      p_combined, width = 10, height = plot_height, dpi = 300
     )
     cat(sprintf("Saved fig6_umap_%s\n", s))
   }

@@ -57,13 +57,6 @@ class Distiller:
         Number of layers in decoder.
     dropout_rate : float, default=0.1
         Dropout rate for encoder.
-    use_skip_connection : str or bool, default=False
-        Type of skip connection to use (MSE decoder only):
-        - False or None: No skip connection (default)
-        - 'additive': Simple additive skip connection (best for variance preservation)
-                     Achieves 58% variance preservation vs 30% without skip.
-                     Trade-off: Batch correction slightly less perfect (silhouette 0.045 vs 0.0001).
-        - 'weighted': Learnable weighted blend (experimental)
     reconstruction_loss : str, default='mse'
         Type of reconstruction loss:
         - 'mse': Gaussian decoder with MSE loss (for log-normalized input) [DEFAULT]
@@ -126,7 +119,6 @@ class Distiller:
         n_layers_encoder: int = 2,
         n_layers_decoder: int = 2,
         dropout_rate: float = 0.1,
-        use_skip_connection: Union[str, bool] = False,
         reconstruction_loss: str = 'mse',
         # Subsampling parameters
         subsample: bool = False,
@@ -149,7 +141,6 @@ class Distiller:
         self.n_layers_encoder = n_layers_encoder
         self.n_layers_decoder = n_layers_decoder
         self.dropout_rate = dropout_rate
-        self.use_skip_connection = use_skip_connection
         self.reconstruction_loss = reconstruction_loss
         self.use_layernorm = use_layernorm
 
@@ -326,7 +317,6 @@ class Distiller:
                 n_layers_encoder=self.n_layers_encoder,
                 n_layers_decoder=self.n_layers_decoder,
                 dropout=self.dropout_rate,
-                use_skip_connection=self.use_skip_connection,
                 reconstruction_loss='zinb',
                 use_layernorm=self.use_layernorm,
             )
@@ -553,7 +543,6 @@ class Distiller:
                 n_layers_encoder=self.n_layers_encoder,
                 n_layers_decoder=self.n_layers_decoder,
                 dropout=self.dropout_rate,
-                use_skip_connection=self.use_skip_connection,
                 reconstruction_loss=self.reconstruction_loss,  # 'mse' or 'nb'
                 use_layernorm=self.use_layernorm,
             )
@@ -651,7 +640,6 @@ class Distiller:
         self,
         indices: Optional[np.ndarray] = None,
         gene_list: Optional[List[str]] = None,
-        use_residual: bool = False,
     ) -> np.ndarray:
         """Get batch-corrected gene expression (decoder output).
 
@@ -662,19 +650,6 @@ class Distiller:
         gene_list : list of str, optional
             Genes to decode. If specified, only these genes are computed
             (efficient - avoids computing all genes).
-        use_residual : bool, default=False
-            If True, use residual connection from input to output:
-            ``X_corrected = alpha * X_input + (1-alpha) * X_decoded``
-
-            This preserves more biological signal (including continuous
-            covariates like age), but may leak some batch effects.
-
-            If False (default), return pure decoder output which better
-            removes batch effects but may lose some biological signal.
-
-            Recommendation:
-            - For DE analysis between batches: use_residual=False
-            - For preserving continuous covariates: use_residual=True
 
         Returns
         -------
@@ -704,7 +679,6 @@ class Distiller:
 
         X_recon = get_reconstructed_expression(
             self.module, X, self.device,
-            use_residual=use_residual,
             gene_indices=gene_indices,
         )
 
@@ -889,7 +863,6 @@ class Distiller:
             'n_layers_encoder': self.n_layers_encoder,
             'n_layers_decoder': self.n_layers_decoder,
             'dropout_rate': self.dropout_rate,
-            'use_skip_connection': self.use_skip_connection,
             'reconstruction_loss': self.reconstruction_loss,
             'batch_key': self.batch_key,
             'teacher_name': self.teacher.name,
@@ -968,7 +941,6 @@ class Distiller:
             n_layers_encoder=config.get('n_layers_encoder', 2),
             n_layers_decoder=config.get('n_layers_decoder', 2),
             dropout_rate=config.get('dropout_rate', 0.1),
-            use_skip_connection=config.get('use_skip_connection', False),
             reconstruction_loss=config.get('reconstruction_loss', 'zinb'),
             subsample=config.get('subsample', False),
             n_subsample=config.get('n_subsample'),
@@ -992,7 +964,6 @@ class Distiller:
             n_layers_encoder=instance.n_layers_encoder,
             n_layers_decoder=instance.n_layers_decoder,
             dropout=instance.dropout_rate,
-            use_skip_connection=instance.use_skip_connection,
             reconstruction_loss=instance.reconstruction_loss,
             use_layernorm=instance.use_layernorm,
         ).to(instance.device)

@@ -36,10 +36,10 @@ correlations <- calc_correlations(all_lfc)
 # Figure 3A: Faceted Scatter Plot (all scenarios)
 # ============================================================
 
-# Add correlation labels
+# Add correlation labels (DE genes only, as R is most meaningful for DE genes)
 correlation_labels <- correlations %>%
   mutate(
-    label = sprintf("r = %.3f (all)\nr = %.3f (DE)", r_all, r_de)
+    label = sprintf("r = %.3f (DE)", r_de)
   )
 
 fig3a <- all_lfc %>%
@@ -89,36 +89,26 @@ fig3a <- all_lfc %>%
   )
 
 # ============================================================
-# Figure 3B: Correlation Comparison Bar
+# Figure 3B: Correlation Bar (DE genes only)
 # ============================================================
 
-cor_long <- correlations %>%
-  select(scenario, r_all, r_de) %>%
-  pivot_longer(cols = c(r_all, r_de), names_to = "type", values_to = "correlation") %>%
-  mutate(
-    type = case_when(
-      type == "r_all" ~ "All Genes",
-      type == "r_de" ~ "DE Genes Only"
-    ),
-    scenario = factor(scenario, levels = paste0("scenario", 1:6))
-  )
+cor_de <- correlations %>%
+  select(scenario, r_de) %>%
+  mutate(scenario = factor(scenario, levels = paste0("scenario", 1:6)))
 
-fig3b <- ggplot(cor_long, aes(x = scenario, y = correlation, fill = type)) +
-  geom_bar(stat = "identity", position = position_dodge(width = 0.7), width = 0.6) +
+fig3b <- ggplot(cor_de, aes(x = scenario, y = r_de)) +
+  geom_bar(stat = "identity", fill = "#e74c3c", width = 0.6) +
   geom_text(
-    aes(label = sprintf("%.2f", correlation)),
-    position = position_dodge(width = 0.7),
+    aes(label = sprintf("%.2f", r_de)),
     vjust = -0.3, size = 3
   ) +
-  scale_fill_manual(values = c("All Genes" = "#3498db", "DE Genes Only" = "#e74c3c")) +
   scale_y_continuous(limits = c(0, 1.1), expand = c(0, 0)) +
   geom_hline(yintercept = 0.8, linetype = "dashed", color = "gray50", alpha = 0.5) +
   labs(
-    title = "Effect Size Correlation by Scenario",
-    subtitle = "Dashed line: r = 0.8 threshold",
+    title = "Effect Size Correlation (DE Genes)",
+    subtitle = "Correlation between ground truth and predicted LFC for DE genes",
     x = "Scenario",
-    y = "Pearson Correlation (r)",
-    fill = "Gene Set"
+    y = "Pearson Correlation (r)"
   ) +
   theme_benchmark()
 

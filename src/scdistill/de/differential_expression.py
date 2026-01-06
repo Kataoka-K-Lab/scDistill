@@ -80,19 +80,22 @@ def differential_expression_pseudobulk(
     results_df : pd.DataFrame
         Results table with columns:
         - gene: Gene name
-        - lfc: Log2 fold-change (group2 / group1, DESeq2-style)
+        - lfc: Log2 fold-change (group1 / group2), positive = up in group1
         - lfc_std: Standard deviation across samples
         - pval: P-value from statistical test
         - fdr: FDR-corrected p-value (Benjamini-Hochberg)
         - is_de: Boolean indicator of DE (|LFC| > threshold AND FDR < threshold)
-        - direction: 'up' or 'down' (based on LFC sign)
+        - direction: 'up_in_group1' or 'down_in_group1' (based on LFC sign)
 
     Notes
     -----
-    LFC is computed as DESeq2-style log2 fold-change:
-        LFC = log2((mean_group2 + 1) / (mean_group1 + 1))
+    LFC is computed as log2 fold-change (group1 vs group2):
+        LFC = log2((mean_group1 + 1) / (mean_group2 + 1))
 
-    where means are computed on pseudo-counts (expm1 of log1p data).
+    Positive LFC means higher expression in group1.
+    Negative LFC means higher expression in group2.
+
+    Means are computed on pseudo-counts (expm1 of log1p data).
     """
     from scipy.stats import mannwhitneyu, ranksums
     n_genes = X_corrected.shape[1]
@@ -153,11 +156,12 @@ def differential_expression_pseudobulk(
 
     print(f"  Pseudobulk shape: Group1={pb_group1.shape}, Group2={pb_group2.shape}")
 
-    # Compute DESeq2-style LFC: log2((mean_group2 + 1) / (mean_group1 + 1))
+    # Compute LFC: log2((mean_group1 + 1) / (mean_group2 + 1))
+    # Positive LFC = higher in group1, Negative LFC = higher in group2
     mean_g1 = pb_group1.mean(axis=0)
     mean_g2 = pb_group2.mean(axis=0)
     eps = 1.0  # Pseudocount
-    lfc = np.log2((mean_g2 + eps) / (mean_g1 + eps))
+    lfc = np.log2((mean_g1 + eps) / (mean_g2 + eps))
 
     # Compute LFC std across samples (for uncertainty estimate)
     # Individual sample LFCs
@@ -295,7 +299,7 @@ def differential_expression_pseudobulk(
         'pval': pvals,
         'fdr': fdr,
         'is_de': is_de,
-        'direction': np.where(lfc > 0, 'up', 'down')
+        'direction': np.where(lfc > 0, 'up_in_group1', 'down_in_group1')
     })
 
     # Sort by |LFC| descending

@@ -69,50 +69,59 @@ class CombatTeacher(BaseTeacher):
             ComBat-corrected embeddings.
         """
         try:
-            from combat.pycombat import pycombat
+            from pycombat.pycombat import Combat
         except ImportError:
-            raise ImportError(
-                "CombatTeacher requires the 'combat' package. "
-                "Install with: pip install combat"
-            )
+            try:
+                from combat.pycombat import pycombat as combat_func
+                Combat = None
+            except ImportError:
+                raise ImportError(
+                    "CombatTeacher requires the 'pycombat' package. "
+                    "Install with: pip install pycombat"
+                )
 
         if verbose:
             print(f"{self.name}: parametric={self.parametric}")
 
-        # ComBat expects (features, samples) format
-        # X_pca is (n_cells, n_pcs)
-        data = pd.DataFrame(X_pca.T)  # (n_pcs, n_cells)
-        batch = pd.Series(batch_labels)
-
-        # Prepare covariate list if specified
-        mod = []
+        # Prepare covariate matrix if specified
+        X_cov = None
         if self.covariate_cols is not None:
             if obs is None:
                 raise ValueError(
                     f"obs must be provided when covariate_cols={self.covariate_cols} is specified"
                 )
 
-            # Convert covariates to list format for pycombat
-            # For categorical variables, encode as integers
             from sklearn.preprocessing import LabelEncoder
 
+            cov_arrays = []
             for col in self.covariate_cols:
                 covariate_values = obs[col].values
-                # Check if categorical
                 if covariate_values.dtype == object or isinstance(covariate_values[0], str):
                     le = LabelEncoder()
                     encoded = le.fit_transform(covariate_values)
-                    mod.append(encoded.tolist())
+                    cov_arrays.append(encoded)
                 else:
-                    mod.append(covariate_values.tolist())
+                    cov_arrays.append(covariate_values)
+            X_cov = np.column_stack(cov_arrays)
 
             if verbose:
                 print(f"  Protecting covariates: {self.covariate_cols}")
 
-        # Apply ComBat with covariate protection
-        corrected = pycombat(data, batch, mod=mod)
-
-        self.Z_corrected = corrected.T.values  # Back to (n_cells, n_pcs)
+        # Apply ComBat
+        if Combat is not None:
+            # New pycombat API (>= 0.20)
+            mode = 'p' if self.parametric else 'np'
+            combat = Combat(mode=mode)
+            # X_pca is (n_cells, n_pcs), pycombat expects (n_samples, n_features)
+            corrected = combat.fit_transform(X_pca, batch_labels, X=X_cov)
+            self.Z_corrected = np.array(corrected)
+        else:
+            # Old pycombat API
+            data = pd.DataFrame(X_pca.T)
+            batch = pd.Series(batch_labels)
+            mod = [X_cov[:, i].tolist() for i in range(X_cov.shape[1])] if X_cov is not None else []
+            corrected = combat_func(data, batch, mod=mod)
+            self.Z_corrected = corrected.T.values
         self._is_fitted = True
 
         if verbose:

@@ -42,7 +42,7 @@ class LIGERTeacher(BaseTeacher):
         self,
         k: int = 20,
         lambda_param: float = 5.0,
-        rscript_path: str = "/work3/yuyasato/micromamba/envs/r_env/bin/Rscript",
+        rscript_path: str = "/usr/local/bin/Rscript",
     ):
         super().__init__()
         self.k = k
@@ -89,12 +89,15 @@ class LIGERTeacher(BaseTeacher):
                 "Pass adata=adata to fit_transform()."
             )
 
-        # Import wrapper
-        wrapper_path = Path(__file__).parent.parent.parent.parent / "benchmarks/comprehensive/results/V2/src"
+        # Import wrapper from benchmarks/4_bench_others/wrappers
+        wrapper_dir = Path(__file__).parent.parent.parent.parent / "benchmarks/4_bench_others"
+        wrapper_path = wrapper_dir / "wrappers"
+        if str(wrapper_dir) not in sys.path:
+            sys.path.insert(0, str(wrapper_dir))
         if str(wrapper_path) not in sys.path:
             sys.path.insert(0, str(wrapper_path))
 
-        from wrappers import LIGERWrapper
+        from wrappers.liger_wrapper import LIGERWrapper
 
         if verbose:
             print(f"{self.name}: k={self.k}, lambda={self.lambda_param}")

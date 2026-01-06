@@ -96,15 +96,21 @@ class ScanoramaTeacher(BaseTeacher):
             datasets.append(X_pca[mask])
             batch_indices.append(np.where(mask)[0])
 
+        # Create dummy gene names (required by scanorama API)
+        # Since we're working with PCA embeddings, all "genes" are the same
+        n_features = X_pca.shape[1]
+        genes_list = [[f"PC{i}" for i in range(n_features)] for _ in datasets]
+
         # Run Scanorama
         dimred = min(self.dimred, X_pca.shape[1])
         integrated, _ = scanorama.integrate(
             datasets,
+            genes_list,
             knn=self.knn,
             sigma=self.sigma,
             approx=self.approx,
             dimred=dimred,
-            verbose=verbose
+            verbose=1 if verbose else 0
         )
 
         # Reconstruct full array

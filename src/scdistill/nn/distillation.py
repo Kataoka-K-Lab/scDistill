@@ -203,16 +203,6 @@ class DistillationMLP(nn.Module):
         Number of layers in decoder (latent → hidden → ... → output)
     dropout : float, default=0.1
         Dropout probability for regularization
-    residual : bool, default=False
-        Use weighted residual connection (alpha * input + (1-alpha) * decoded).
-        Deprecated: Use use_skip_connection='weighted' instead.
-    use_skip_connection : str or bool, default=False
-        Type of skip connection to use:
-        - False or None: No skip connection (default)
-        - 'additive': Simple additive skip (x_recon + projection(x_input))
-                     Preserves variance better (58% vs 30%) but may slightly
-                     reduce batch correction quality.
-        - 'weighted': Learnable weighted blend (same as residual=True)
     reconstruction_loss : str, default='mse'
         Type of reconstruction loss:
         - 'mse': Gaussian decoder with MSE loss (for log-normalized input) [DEFAULT]
@@ -245,8 +235,6 @@ class DistillationMLP(nn.Module):
         n_layers_encoder: int = 2,
         n_layers_decoder: int = 2,
         dropout: float = 0.1,
-        residual: bool = False,
-        use_skip_connection: str = False,
         reconstruction_loss: str = 'zinb',
         use_layernorm: bool = True,  # LayerNorm at encoder output for batch distance preservation
         # Legacy parameter (for backward compatibility)
@@ -258,10 +246,6 @@ class DistillationMLP(nn.Module):
         if num_layers is not None:
             n_layers_encoder = num_layers
 
-        # Handle residual parameter (deprecated)
-        if residual and not use_skip_connection:
-            use_skip_connection = 'weighted'
-
         # Validate reconstruction_loss
         if reconstruction_loss not in ('mse', 'zinb', 'nb'):
             raise ValueError(f"reconstruction_loss must be 'mse', 'nb', or 'zinb', got '{reconstruction_loss}'")
@@ -272,29 +256,8 @@ class DistillationMLP(nn.Module):
         self.n_layers_encoder = n_layers_encoder
         self.n_layers_decoder = n_layers_decoder
         self.dropout = dropout
-        self.residual = residual  # Keep for backward compatibility
-        self.use_skip_connection = use_skip_connection
         self.reconstruction_loss = reconstruction_loss
         self.use_layernorm = use_layernorm
-
-        # Skip connection setup (only for MSE decoder)
-        if reconstruction_loss == 'mse':
-            if use_skip_connection == 'weighted':
-                # Weighted residual: alpha * input + (1-alpha) * decoded
-                self.residual_weight_logit = nn.Parameter(torch.tensor(0.0))
-                self.skip_projection = None
-            elif use_skip_connection == 'additive':
-                # Additive skip: decoded + projection(input)
-                self.skip_projection = nn.Linear(input_dim, input_dim)
-                self.residual_weight_logit = None
-            else:
-                # No skip connection
-                self.skip_projection = None
-                self.residual_weight_logit = None
-        else:
-            # NB/ZINB don't use skip connections (output is already non-negative)
-            self.skip_projection = None
-            self.residual_weight_logit = None
 
         # Build Encoder (with dropout between layers for batch distance preservation)
         self.encoder = self._build_mlp(
@@ -434,7 +397,6 @@ class DistillationMLP(nn.Module):
     def decode(
         self,
         U: torch.Tensor,
-        x_input: Optional[torch.Tensor] = None,
         library_size: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         """Decode latent embeddings to reconstructed expression.
@@ -443,9 +405,6 @@ class DistillationMLP(nn.Module):
         ----------
         U : torch.Tensor
             Latent embeddings (N, latent_dim)
-        x_input : torch.Tensor, optional
-            Original input for skip connection (MSE only).
-            Required if use_skip_connection is enabled.
         library_size : torch.Tensor, optional
             Total counts per cell (N,) or (N, 1).
             Required for NB decoder to compute μ = scale * library_size.
@@ -468,17 +427,6 @@ class DistillationMLP(nn.Module):
         else:
             # MSE decoder
             x_recon = self.decoder(U)
-
-            # Apply skip connection if enabled
-            if self.use_skip_connection and x_input is not None:
-                if self.use_skip_connection == 'weighted':
-                    # Weighted residual: alpha * input + (1-alpha) * decoded
-                    alpha = torch.sigmoid(self.residual_weight_logit)
-                    x_recon = alpha * x_input + (1 - alpha) * x_recon
-                elif self.use_skip_connection == 'additive':
-                    # Additive skip: decoded + projection(input)
-                    skip = self.skip_projection(x_input)
-                    x_recon = x_recon + skip
 
         return x_recon
 
@@ -556,27 +504,6 @@ class DistillationMLP(nn.Module):
         if self.reconstruction_loss != 'nb':
             raise ValueError("decode_nb_scale() only available with reconstruction_loss='nb'")
         return self.decoder.get_scale(U)
-
-    @property
-    def residual_alpha(self) -> float:
-        """Get the current residual connection weight (alpha).
-
-        Returns the learned alpha value that controls the balance between
-        original input and decoded output:
-            X_recon = alpha * X_input + (1 - alpha) * X_decoded
-
-        Higher alpha preserves more of the original input.
-
-        Returns
-        -------
-        float
-            The residual weight in [0, 1] range.
-            Returns 0.0 if residual connection is disabled.
-        """
-        if self.residual:
-            return torch.sigmoid(self.residual_weight_logit).item()
-        return 0.0
-
 
 def train_distillation(
     model: DistillationMLP,
@@ -813,7 +740,6 @@ def train_distillation(
             loss_norm = torch.tensor(0.0, device=U.device)
 
         # Reconstruction loss: Decode and reconstruct expression
-        # Pass x for residual connection if model uses it
         if model.reconstruction_loss == 'zinb':
             # ZINB NLL loss for count data
             from .zinb import zinb_nll
@@ -833,7 +759,7 @@ def train_distillation(
             x_recon = torch.log1p(mu_normalized)
         else:
             # MSE loss for log-normalized data
-            x_recon = model.decode(U, x_input=x)
+            x_recon = model.decode(U)
             loss_recon = F.mse_loss(x_recon, x)
 
         # Gene-wise Correlation Loss - Phase 3/4
@@ -955,7 +881,6 @@ def get_reconstructed_expression(
     model: DistillationMLP,
     X: np.ndarray,
     device: str = 'cpu',
-    use_residual: bool = False,
     gene_indices: Optional[np.ndarray] = None,
     target_sum: float = 1e4,
 ) -> np.ndarray:
@@ -969,10 +894,6 @@ def get_reconstructed_expression(
         Input features (N, input_dim)
     device : str
         Device
-    use_residual : bool, default=False
-        If True, use residual connection (adds original input to decoded output).
-        If False, return pure decoder output without residual.
-        Set to False for batch correction to avoid batch effect leakage.
     gene_indices : np.ndarray, optional
         Indices of genes to decode. If None, decode all genes.
         When specified, only computes output for selected genes
@@ -1025,26 +946,8 @@ def get_reconstructed_expression(
             W_subset = final_layer.weight[gene_idx, :]  # (n_selected, hidden)
             b_subset = final_layer.bias[gene_idx]  # (n_selected,)
             X_recon = torch.mm(h, W_subset.T) + b_subset
-
-            # Apply skip connection if enabled (gene subset)
-            if model.use_skip_connection and x is not None:
-                x_subset = x[:, gene_idx]
-                if model.use_skip_connection == 'weighted':
-                    alpha = torch.sigmoid(model.residual_weight_logit)
-                    X_recon = alpha * x_subset + (1 - alpha) * X_recon
-                elif model.use_skip_connection == 'additive':
-                    # For gene-specific decoding, apply skip projection to subset
-                    skip_full = model.skip_projection(x)
-                    skip_subset = skip_full[:, gene_idx]
-                    X_recon = X_recon + skip_subset
-            elif use_residual:
-                # Legacy residual parameter (backward compatibility)
-                x_subset = x[:, gene_idx]
-                alpha = torch.sigmoid(model.residual_weight_logit) if model.residual else 0.0
-                X_recon = alpha * x_subset + (1 - alpha) * X_recon
         else:
-            # Always use model.decode() to apply skip connections if enabled
-            X_recon = model.decode(U, x_input=x)
+            X_recon = model.decode(U)
 
     return X_recon.cpu().numpy()
 

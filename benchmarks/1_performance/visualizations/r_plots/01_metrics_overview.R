@@ -9,27 +9,17 @@ source("00_setup.R")
 
 metrics <- load_metrics_long()
 
-# Select key metrics for the overview
-key_metrics <- c(
-  # Batch Integration
-  "iLISI (Teacher)", "iLISI (Student)",
-  "Silhouette Batch (Teacher)", "Silhouette Batch (Student)",
-  "Graph Conn (Teacher)", "Graph Conn (Student)",
-  # Bio Conservation
-  "NMI (Teacher)", "NMI (Student)",
-  "ARI (Teacher)", "ARI (Student)",
-  "Silhouette Label (Teacher)", "Silhouette Label (Student)",
-  # Condition Preservation
-  "ASW (Teacher)", "ASW (Student)"
-)
+# Select key metrics for the overview (Teacher/Student metrics with category)
+key_categories <- c("Batch Integration", "Bio Conservation", "Condition Preservation")
 
-# Filter to key metrics
+# Filter to key metrics (already have category in data)
 overview_data <- metrics %>%
-  filter(metric %in% key_metrics) %>%
+  filter(category %in% key_categories) %>%
+  filter(model_type %in% c("Teacher", "Student")) %>%
   mutate(
     # Clean up metric names for display
     metric_short = gsub(" \\(Teacher\\)| \\(Student\\)", "", metric),
-    model = ifelse(grepl("Teacher", metric), "Teacher", "Student"),
+    model = model_type,
     # Normalize silhouette_batch (lower is better -> invert)
     value_display = case_when(
       grepl("Silhouette Batch", metric) ~ 1 - value,  # Invert so higher = better
@@ -38,73 +28,94 @@ overview_data <- metrics %>%
   )
 
 # ============================================================
-# Figure 1A: Heatmap of all metrics
+# Figure 1A: Heatmap per scenario, wrapped by metric category
 # ============================================================
 
-# Pivot to wide format for heatmap
-heatmap_data <- overview_data %>%
-  select(scenario, metric, value) %>%
-  pivot_wider(names_from = metric, values_from = value) %>%
-  column_to_rownames("scenario")
+create_category_heatmap <- function() {
+  # Order categories
+  category_order <- c("Batch Integration", "Bio Conservation", "Condition Preservation")
 
-# Create matrix for heatmap
-create_heatmap_plot <- function() {
-  # Prepare data in long format for ggplot heatmap
+  # Order metrics within each category
+  metric_order <- c("iLISI", "Silhouette Batch", "Graph Conn",  # Batch Integration
+                    "NMI", "ARI", "Silhouette Label",           # Bio Conservation
+                    "ASW")                                       # Condition Preservation
+
   plot_data <- overview_data %>%
+    filter(!is.na(category)) %>%  # Remove rows without category
     mutate(
-      metric_label = factor(metric, levels = rev(key_metrics)),
-      scenario = factor(scenario, levels = paste0("scenario", 1:6))
+      metric_short = factor(metric_short, levels = metric_order),
+      scenario = factor(scenario, levels = paste0("scenario", 1:6)),
+      category = factor(category, levels = category_order),
+      model = factor(model, levels = c("Teacher", "Student"))
     )
 
-  ggplot(plot_data, aes(x = scenario, y = metric_label, fill = value)) +
-    geom_tile(color = "white", size = 0.5) +
-    geom_text(aes(label = sprintf("%.2f", value)), size = 3, color = "black") +
-    scale_fill_gradientn(
-      colors = c("#d73027", "#fc8d59", "#fee090", "#e0f3f8", "#91bfdb", "#4575b4"),
-      values = rescale(c(0, 0.3, 0.5, 0.7, 0.85, 1)),
-      limits = c(0, 1),
-      name = "Score",
-      na.value = "gray80"
-    ) +
+  ggplot(plot_data, aes(x = scenario, y = model, fill = value)) +
+    geom_tile(color = "white", linewidth = 0.5) +
+    geom_text(aes(label = sprintf("%.2f", value),
+                  color = ifelse(value < 0.5, "white", "black")),
+              size = 2.8, show.legend = FALSE) +
+    scale_color_identity() +
+    scale_fill_viridis_c(option = "D", limits = c(0, 1), name = "Score") +
+    facet_grid(metric_short ~ category, scales = "free_y", space = "free_y") +
     labs(
       title = "scDistill Benchmark: Integration & Conservation Metrics",
-      subtitle = "Higher values indicate better performance",
+      subtitle = "Heatmap by scenario (columns) and metric (rows), grouped by category",
       x = "Scenario",
       y = NULL
     ) +
     theme_benchmark() +
     theme(
-      axis.text.y = element_text(size = 10),
+      axis.text.y = element_text(size = 9),
+      axis.text.x = element_text(angle = 45, hjust = 1, size = 8),
       legend.position = "right",
-      panel.grid = element_blank()
+      panel.grid = element_blank(),
+      strip.text.y = element_text(angle = 0, hjust = 0, size = 9),
+      strip.text.x = element_text(size = 10, face = "bold"),
+      panel.spacing = unit(0.2, "lines")
     )
 }
 
-fig1a <- create_heatmap_plot()
+fig1a <- create_category_heatmap()
 
 # ============================================================
 # Figure 1B: Teacher vs Student Comparison (scatter)
+# Uses different shapes for metrics, moves labels to legend
 # ============================================================
 
 comparison_data <- overview_data %>%
-  select(scenario, metric_short, model, value) %>%
+  select(scenario, metric_short, model, value, category) %>%
   pivot_wider(names_from = model, values_from = value) %>%
   filter(!is.na(Teacher) & !is.na(Student))
 
-fig1b <- ggplot(comparison_data, aes(x = Teacher, y = Student, color = scenario)) +
+# Define shapes for each metric
+metric_shapes <- c(
+  "iLISI" = 16, "Silhouette Batch" = 17, "Graph Conn" = 15,
+  "NMI" = 1, "ARI" = 2, "Silhouette Label" = 0,
+  "ASW" = 8
+)
+
+fig1b <- ggplot(comparison_data, aes(x = Teacher, y = Student,
+                                      color = scenario, shape = metric_short)) +
   geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "gray50") +
-  geom_point(size = 3, alpha = 0.8) +
-  geom_text(aes(label = metric_short), size = 2.5, vjust = -0.8, show.legend = FALSE) +
-  scale_color_manual(values = scenario_colors) +
+  geom_point(size = 3.5, alpha = 0.8, stroke = 1.2) +
+  scale_color_manual(values = scenario_colors, name = "Scenario") +
+  scale_shape_manual(values = metric_shapes, name = "Metric") +
   coord_fixed(xlim = c(0, 1.05), ylim = c(0, 1.05)) +
   labs(
     title = "Teacher vs Student Metrics",
     subtitle = "Points above diagonal: Student > Teacher",
     x = "Teacher Score",
-    y = "Student Score",
-    color = "Scenario"
+    y = "Student Score"
   ) +
-  theme_benchmark()
+  theme_benchmark() +
+  theme(
+    legend.position = "right",
+    legend.box = "vertical"
+  ) +
+  guides(
+    color = guide_legend(order = 1, override.aes = list(size = 4)),
+    shape = guide_legend(order = 2, override.aes = list(size = 4))
+  )
 
 # ============================================================
 # Figure 1C: Category Summary Bars

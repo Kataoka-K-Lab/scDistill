@@ -60,29 +60,69 @@ def evaluate_latent_space(
     condition_key: str = "condition",
     celltype_key: str = "celltype",
 ) -> dict:
-    """Evaluate latent space quality."""
+    """Evaluate latent space quality using full scIB metrics."""
     from sklearn.metrics import silhouette_score
-    from sklearn.cluster import KMeans
-    from sklearn.metrics import normalized_mutual_info_score, adjusted_rand_score
-
-    try:
-        from scib_metrics.nearest_neighbors import NeighborsResults
-        from scib_metrics import ilisi_knn, silhouette_batch
-        from pynndescent import NNDescent
-        SCIB_AVAILABLE = True
-    except ImportError:
-        SCIB_AVAILABLE = False
-
-    batch_labels = adata.obs[batch_key].values
-    condition_labels = adata.obs[condition_key].values
-    celltype_labels = adata.obs[celltype_key].values
 
     embedding = np.asarray(embedding)
     metrics = {}
 
-    # Batch integration metrics
-    if SCIB_AVAILABLE:
+    # Try to use scib_metrics Benchmarker for comprehensive evaluation
+    try:
+        from scib_metrics.benchmark import Benchmarker, BioConservation, BatchCorrection
+
+        # Create a temporary AnnData with the embedding
+        adata_eval = adata.copy()
+        adata_eval.obsm["X_emb"] = embedding
+
+        # Run benchmarker with all metrics
+        bm = Benchmarker(
+            adata_eval,
+            batch_key=batch_key,
+            label_key=celltype_key,
+            embedding_obsm_keys=["X_emb"],
+            bio_conservation_metrics=BioConservation(),
+            batch_correction_metrics=BatchCorrection(),
+            n_jobs=4,
+        )
+        bm.benchmark()
+
+        # Get results - DataFrame is indexed by embedding, columns are metrics
+        df = bm.get_results(min_max_scale=False)
+
+        # The results DataFrame has embeddings as rows and metrics as columns
+        # We only have one embedding "X_emb"
+        if "X_emb" in df.index:
+            row = df.loc["X_emb"]
+            for metric_name in row.index:
+                if metric_name not in ["Metric Type"]:
+                    value = row[metric_name]
+                    # Clean metric name for use as key
+                    clean_name = metric_name.lower().replace(" ", "_")
+                    metrics[clean_name] = float(value) if pd.notna(value) else np.nan
+        else:
+            # Try transposed structure
+            for metric_name in df.columns:
+                if metric_name not in ["Metric Type"] and "X_emb" in df.index:
+                    value = df.loc["X_emb", metric_name]
+                    clean_name = metric_name.lower().replace(" ", "_")
+                    metrics[clean_name] = float(value) if pd.notna(value) else np.nan
+
+        print(f"  scIB metrics calculated: {list(metrics.keys())}")
+
+    except Exception as e:
+        print(f"  Warning: Full scIB benchmark failed: {e}")
+        import traceback
+        traceback.print_exc()
+
+        # Fallback to basic metrics
         try:
+            from scib_metrics.nearest_neighbors import NeighborsResults
+            from scib_metrics import ilisi_knn, silhouette_batch
+            from pynndescent import NNDescent
+
+            batch_labels = adata.obs[batch_key].values
+            celltype_labels = adata.obs[celltype_key].values
+
             index = NNDescent(embedding, n_neighbors=91, metric="euclidean")
             indices, distances = index.query(embedding, k=91)
             neighbors = NeighborsResults(indices=indices, distances=distances)
@@ -95,45 +135,19 @@ def evaluate_latent_space(
             sil_batch = silhouette_batch(embedding, batch_labels, celltype_labels)
             metrics["silhouette_batch"] = float(sil_batch)
 
-        except Exception as e:
-            print(f"  Warning: scib-metrics failed: {e}")
+        except Exception as e2:
+            print(f"  Warning: Fallback metrics also failed: {e2}")
             metrics["ilisi"] = np.nan
             metrics["silhouette_batch"] = np.nan
-    else:
-        metrics["ilisi"] = np.nan
-        metrics["silhouette_batch"] = np.nan
 
-    # Condition preservation
+    # Condition preservation (custom metric, not in scIB)
+    condition_labels = adata.obs[condition_key].values
     try:
         cond_asw = silhouette_score(embedding, condition_labels)
         metrics["condition_asw"] = float((cond_asw + 1) / 2)
     except Exception as e:
         print(f"  Warning: condition_asw failed: {e}")
         metrics["condition_asw"] = np.nan
-
-    # Cell type clustering
-    known_mask = celltype_labels != "unknown"
-    if known_mask.sum() > 100:
-        try:
-            emb_known = embedding[known_mask]
-            ct_known = celltype_labels[known_mask]
-
-            n_clusters = min(len(np.unique(ct_known)), 50)  # Cap clusters
-            kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=10)
-            cluster_labels = kmeans.fit_predict(emb_known)
-
-            nmi = normalized_mutual_info_score(ct_known, cluster_labels)
-            ari = adjusted_rand_score(ct_known, cluster_labels)
-
-            metrics["nmi"] = float(nmi)
-            metrics["ari"] = float(ari)
-        except Exception as e:
-            print(f"  Warning: NMI/ARI failed: {e}")
-            metrics["nmi"] = np.nan
-            metrics["ari"] = np.nan
-    else:
-        metrics["nmi"] = np.nan
-        metrics["ari"] = np.nan
 
     return metrics
 
@@ -432,17 +446,39 @@ def run_benchmark(config: RealDataConfig, use_cache: bool = True) -> dict:
     print("\n" + "=" * 60)
     print("BENCHMARK SUMMARY")
     print("=" * 60)
+
+    # Collect all metric names (excluding DE and metadata)
+    scvi_metrics = {k.replace("scvi_", ""): v for k, v in results.items()
+                    if k.startswith("scvi_") and not k.startswith("scvi_de")}
+    scdistill_metrics = {k.replace("scdistill_", ""): v for k, v in results.items()
+                         if k.startswith("scdistill_") and not k.startswith("scdistill_de")}
+    all_metric_names = sorted(set(scvi_metrics.keys()) | set(scdistill_metrics.keys()))
+
     print(f"\n{'Metric':<25} {'scVI':>12} {'scDistill':>12}")
     print("-" * 50)
-    print(f"{'iLISI (batch mixing)':<25} {results.get('scvi_ilisi', np.nan):>12.3f} {results.get('scdistill_ilisi', np.nan):>12.3f}")
-    print(f"{'Silhouette (batch)':<25} {results.get('scvi_silhouette_batch', np.nan):>12.3f} {results.get('scdistill_silhouette_batch', np.nan):>12.3f}")
-    print(f"{'Condition ASW':<25} {results.get('scvi_condition_asw', np.nan):>12.3f} {results.get('scdistill_condition_asw', np.nan):>12.3f}")
-    print(f"{'NMI (cell type)':<25} {results.get('scvi_nmi', np.nan):>12.3f} {results.get('scdistill_nmi', np.nan):>12.3f}")
-    print(f"{'ARI (cell type)':<25} {results.get('scvi_ari', np.nan):>12.3f} {results.get('scdistill_ari', np.nan):>12.3f}")
+    for metric in all_metric_names:
+        scvi_val = scvi_metrics.get(metric, np.nan)
+        scdistill_val = scdistill_metrics.get(metric, np.nan)
+        scvi_str = f"{scvi_val:.3f}" if not np.isnan(scvi_val) else "N/A"
+        scdistill_str = f"{scdistill_val:.3f}" if not np.isnan(scdistill_val) else "N/A"
+        print(f"{metric:<25} {scvi_str:>12} {scdistill_str:>12}")
+
     print("-" * 50)
     print(f"{'DE genes total':<25} {results.get('scvi_de_total', 'N/A'):>12} {results.get('scdistill_de_total', 'N/A'):>12}")
     print(f"{'DE overlap':<25} {results.get('de_overlap', 'N/A'):>12}")
     print(f"{'DE Jaccard':<25} {results.get('de_jaccard', np.nan):>12.3f}")
+
+    # Save metrics for visualization
+    metrics_viz = []
+    for metric in all_metric_names:
+        metrics_viz.append({
+            "metric": metric,
+            "scVI": scvi_metrics.get(metric, np.nan),
+            "scDistill": scdistill_metrics.get(metric, np.nan),
+        })
+    metrics_df = pd.DataFrame(metrics_viz)
+    metrics_df.to_csv(viz_dir / "metrics_data.csv", index=False)
+    print(f"\nMetrics saved to {viz_dir / 'metrics_data.csv'}")
 
     return results
 
