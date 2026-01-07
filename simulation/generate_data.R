@@ -395,6 +395,7 @@ if (zero_inflation_prob > 0) {
 # Inject biological effects (condition)
 de_genes <- NULL  # Initialize
 de_factors_applied <- NULL
+low_baseline_de_genes <- NULL  # Track low-baseline DE genes separately
 
 if ("condition" %in% colnames(new_covariates)) {
   cat("  Injecting condition effects...\n")
@@ -412,24 +413,108 @@ if ("condition" %in% colnames(new_covariates)) {
   n_de_genes <- round(nrow(new_counts) * 0.2)
   de_genes <- sample(1:nrow(new_counts), n_de_genes)
 
-  # Save DE gene information for evaluation
-  # Exactly half of DE genes are up-regulated, half are down-regulated
-  # This creates a balanced design that avoids composition bias
-  de_factors_applied <- rep(1, nrow(new_counts))
-  n_up <- n_de_genes %/% 2
-  n_down <- n_de_genes - n_up
-  de_signs <- sample(c(rep(1, n_up), rep(-1, n_down)))  # Shuffle to randomize positions
-  de_factors_applied[de_genes] <- exp(de_signs * abs(rnorm(n_de_genes, mean = bio_effect_strength, sd = 0.3)))
+  # Check for low-baseline DE pattern (Scenario 7)
+  de_pattern <- if (!is.null(scenario$de_pattern)) scenario$de_pattern else "standard"
 
-  for (cond in conditions) {
-    if (cond != conditions[1]) {  # First condition is baseline
-      cond_idx <- which(new_covariates$condition == cond)
+  if (de_pattern == "low_baseline") {
+    # Scenario 7: Low-baseline DE genes
+    # These genes have near-zero expression in control, high in treated
+    # This tests the HVG/PCA limitation of scDistill
+    cat("  Using LOW-BASELINE DE pattern (Scenario 7)...\n")
 
-      # Add DE for selected genes
-      de_factors <- rep(1, nrow(new_counts))
-      de_factors[de_genes] <- de_factors_applied[de_genes]
+    low_baseline_fraction <- if (!is.null(scenario$low_baseline_de_fraction)) {
+      scenario$low_baseline_de_fraction
+    } else {
+      0.5  # Default: 50% of DE genes are low-baseline
+    }
+    low_baseline_expr <- if (!is.null(scenario$low_baseline_expression)) {
+      scenario$low_baseline_expression
+    } else {
+      0.5  # Very low mean count in control
+    }
+    high_fold <- if (!is.null(scenario$high_expression_fold)) {
+      scenario$high_expression_fold
+    } else {
+      100  # 100x fold change
+    }
 
-      new_counts[, cond_idx] <- sweep(new_counts[, cond_idx], 1, de_factors, "*")
+    n_low_baseline <- round(n_de_genes * low_baseline_fraction)
+    n_standard <- n_de_genes - n_low_baseline
+
+    # Split DE genes into low-baseline and standard
+    low_baseline_de_genes <- de_genes[1:n_low_baseline]
+    standard_de_genes <- de_genes[(n_low_baseline + 1):n_de_genes]
+
+    cat(sprintf("    Low-baseline DE genes: %d (%.1f%%)\n",
+                n_low_baseline, 100 * low_baseline_fraction))
+    cat(sprintf("    Standard DE genes: %d\n", n_standard))
+    cat(sprintf("    Low-baseline expression: %.2f counts\n", low_baseline_expr))
+    cat(sprintf("    High-expression fold: %.0fx\n", high_fold))
+
+    # Get condition indices
+    control_idx <- which(new_covariates$condition == conditions[1])
+    treated_idx <- which(new_covariates$condition == conditions[2])
+
+    # === LOW-BASELINE DE GENES ===
+    # Step 1: Set near-zero expression in control condition
+    for (g in low_baseline_de_genes) {
+      # Replace counts with near-zero Poisson
+      new_counts[g, control_idx] <- rpois(length(control_idx), lambda = low_baseline_expr)
+    }
+
+    # Step 2: Set high expression in treated condition
+    # Use the current expression level * fold change
+    for (g in low_baseline_de_genes) {
+      current_mean <- mean(new_counts[g, treated_idx])
+      target_mean <- max(low_baseline_expr * high_fold, current_mean)
+      scale_factor <- target_mean / (mean(new_counts[g, treated_idx]) + 1)
+      new_counts[g, treated_idx] <- round(new_counts[g, treated_idx] * scale_factor)
+    }
+
+    # === STANDARD DE GENES ===
+    # Apply standard fold-change approach
+    de_factors_applied <- rep(1, nrow(new_counts))
+
+    # Standard DE genes: balanced up/down
+    if (n_standard > 0) {
+      n_up <- n_standard %/% 2
+      n_down <- n_standard - n_up
+      de_signs <- sample(c(rep(1, n_up), rep(-1, n_down)))
+      de_factors_applied[standard_de_genes] <- exp(de_signs * abs(rnorm(n_standard, mean = bio_effect_strength, sd = 0.3)))
+
+      # Apply to treated condition
+      for (i in seq_along(standard_de_genes)) {
+        g <- standard_de_genes[i]
+        new_counts[g, treated_idx] <- round(new_counts[g, treated_idx] * de_factors_applied[g])
+      }
+    }
+
+    # For low-baseline genes, compute actual fold change for metadata
+    de_factors_applied[low_baseline_de_genes] <- high_fold
+
+    cat(sprintf("    Actual log2 FC for low-baseline genes: %.2f\n", log2(high_fold)))
+
+  } else {
+    # Standard DE pattern (all other scenarios)
+    # Save DE gene information for evaluation
+    # Exactly half of DE genes are up-regulated, half are down-regulated
+    # This creates a balanced design that avoids composition bias
+    de_factors_applied <- rep(1, nrow(new_counts))
+    n_up <- n_de_genes %/% 2
+    n_down <- n_de_genes - n_up
+    de_signs <- sample(c(rep(1, n_up), rep(-1, n_down)))  # Shuffle to randomize positions
+    de_factors_applied[de_genes] <- exp(de_signs * abs(rnorm(n_de_genes, mean = bio_effect_strength, sd = 0.3)))
+
+    for (cond in conditions) {
+      if (cond != conditions[1]) {  # First condition is baseline
+        cond_idx <- which(new_covariates$condition == cond)
+
+        # Add DE for selected genes
+        de_factors <- rep(1, nrow(new_counts))
+        de_factors[de_genes] <- de_factors_applied[de_genes]
+
+        new_counts[, cond_idx] <- sweep(new_counts[, cond_idx], 1, de_factors, "*")
+      }
     }
   }
 
@@ -576,9 +661,17 @@ if (!is.null(de_genes)) {
   gene_metadata$is_de_gene[de_genes] <- TRUE
   gene_metadata$de_log2fc <- 0
   gene_metadata$de_log2fc[de_genes] <- log2(de_factors_applied[de_genes])
+
+  # Add low-baseline DE gene indicator (for Scenario 7)
+  gene_metadata$is_low_baseline_de <- FALSE
+  if (!is.null(low_baseline_de_genes)) {
+    gene_metadata$is_low_baseline_de[low_baseline_de_genes] <- TRUE
+    cat(sprintf("  Marked %d genes as low-baseline DE\n", length(low_baseline_de_genes)))
+  }
 } else {
   gene_metadata$is_de_gene <- FALSE
   gene_metadata$de_log2fc <- 0
+  gene_metadata$is_low_baseline_de <- FALSE
 }
 
 # Add cell type marker indicators
@@ -610,6 +703,7 @@ write_h5ad(adata, output_file)
 cat(sprintf("  ✓ Saved to: %s\n", output_file))
 
 # Save scenario info as JSON for Python
+de_pattern <- if (!is.null(scenario$de_pattern)) scenario$de_pattern else "standard"
 scenario_info <- list(
   name = scenario$name,
   description = scenario$description,
@@ -624,7 +718,9 @@ scenario_info <- list(
   de_gene_fraction = if (!is.null(de_genes)) length(de_genes) / nrow(new_counts) else 0,
   has_counts_no_batch = TRUE,  # Ground truth layer available
   family = family_use,  # Distribution family (nb or zinb)
-  zero_inflation_prob = zero_inflation_prob  # Zero-inflation probability (0 for NB)
+  zero_inflation_prob = zero_inflation_prob,  # Zero-inflation probability (0 for NB)
+  de_pattern = de_pattern,  # "standard" or "low_baseline"
+  n_low_baseline_de_genes = if (!is.null(low_baseline_de_genes)) length(low_baseline_de_genes) else 0
 )
 
 jsonlite::write_json(

@@ -132,6 +132,42 @@ class scDistill(Distiller):
             print(f"  covariate_key: {covariate_key} (protected)")
         print(f"  n_cells: {adata.n_obs}, n_genes: {adata.n_vars}")
 
+    def prepare_teacher(
+        self,
+        harmony_theta: float = 2.0,
+        harmony_theta_covariate: float = 2.0,
+        n_covariate_bins: int = 6,
+        weighted_pca: bool = False,
+        verbose: bool = True,
+    ):
+        """Prepare teacher (Harmony) embeddings.
+
+        This computes Harmony embeddings once and caches them.
+        Call this before train() to separate teacher computation from MLP training.
+
+        Parameters
+        ----------
+        harmony_theta : float
+            Harmony diversity penalty for batch.
+        harmony_theta_covariate : float
+            Harmony diversity penalty for covariate.
+        n_covariate_bins : int
+            Number of bins for covariate.
+        weighted_pca : bool
+            If True, use covariate-weighted PCA. Genes with larger
+            differences between covariate groups get higher weights,
+            preserving covariate-associated signals in the PCA space.
+        verbose : bool
+            Print progress.
+        """
+        # Update teacher parameters
+        self.teacher.theta = harmony_theta
+        self.teacher.theta_covariate = harmony_theta_covariate
+        self.teacher.n_covariate_bins = n_covariate_bins
+
+        # Call parent prepare_teacher with weighted_pca
+        super().prepare_teacher(verbose=verbose, weighted_pca=weighted_pca)
+
     def train(
         self,
         max_epochs: int = 200,
@@ -141,9 +177,13 @@ class scDistill(Distiller):
         harmony_theta: float = 2.0,
         harmony_theta_covariate: float = 2.0,
         n_covariate_bins: int = 6,
+        weighted_pca: bool = False,
         verbose: bool = True,
     ):
         """Train the model.
+
+        If prepare_teacher() was not called, this will call it first.
+        If already trained, this will continue training from current state.
 
         Parameters
         ----------
@@ -161,15 +201,22 @@ class scDistill(Distiller):
             Harmony diversity penalty for covariate.
         n_covariate_bins : int
             Number of bins for covariate.
+        weighted_pca : bool
+            If True, use covariate-weighted PCA.
         verbose : bool
             Print progress.
         """
-        # Update teacher parameters
-        self.teacher.theta = harmony_theta
-        self.teacher.theta_covariate = harmony_theta_covariate
-        self.teacher.n_covariate_bins = n_covariate_bins
+        # If teacher not yet prepared, prepare it now
+        if not self._teacher_prepared:
+            self.prepare_teacher(
+                harmony_theta=harmony_theta,
+                harmony_theta_covariate=harmony_theta_covariate,
+                n_covariate_bins=n_covariate_bins,
+                weighted_pca=weighted_pca,
+                verbose=verbose,
+            )
 
-        # Call parent train
+        # Call parent train (teacher already prepared, so won't recompute)
         super().train(
             max_epochs=max_epochs,
             lr=lr,
@@ -177,6 +224,101 @@ class scDistill(Distiller):
             patience=patience,
             verbose=verbose,
         )
+
+    @classmethod
+    def load(cls, dir_path: str, adata: Optional[AnnData] = None) -> "scDistill":
+        """Load a saved scDistill model.
+
+        Parameters
+        ----------
+        dir_path : str
+            Directory containing saved model files.
+        adata : AnnData, optional
+            AnnData object to associate with the loaded model.
+            Must have setup_anndata called first if provided.
+
+        Returns
+        -------
+        scDistill
+            Loaded model instance.
+        """
+        import os
+        import pickle
+        import torch
+
+        # Load config
+        with open(os.path.join(dir_path, 'config.pkl'), 'rb') as f:
+            config = pickle.load(f)
+
+        gene_names = np.array(config['gene_names'])
+        n_genes = len(gene_names)
+        batch_key = config.get('batch_key', 'batch')
+        covariate_key = config.get('covariate_key')
+
+        # Create minimal AnnData if not provided
+        if adata is None:
+            adata = AnnData(np.zeros((1, n_genes)))
+            adata.var_names = gene_names
+            adata.obs[batch_key] = 'dummy'
+            if covariate_key:
+                adata.obs[covariate_key] = 0.0
+
+        # Setup anndata (registers batch_key and covariate_key)
+        cls.setup_anndata(adata, batch_key=batch_key, covariate_key=covariate_key)
+
+        # Create instance
+        instance = cls(
+            adata=adata,
+            n_hidden=config.get('n_hidden', 128),
+            n_layers_encoder=config.get('n_layers_encoder', 2),
+            n_layers_decoder=config.get('n_layers_decoder', 2),
+            dropout_rate=config.get('dropout_rate', 0.1),
+        )
+
+        # Set n_latent from config
+        instance.n_latent = config.get('n_latent', 50)
+        instance._gene_names = gene_names
+        instance._total_epochs_trained = config.get('total_epochs_trained', 0)
+
+        # Create module with correct dimensions
+        from .nn import DistillationMLP
+        instance.module = DistillationMLP(
+            input_dim=n_genes,
+            latent_dim=instance.n_latent,
+            hidden_dim=instance.n_hidden,
+            n_layers_encoder=instance.n_layers_encoder,
+            n_layers_decoder=instance.n_layers_decoder,
+            dropout=instance.dropout_rate,
+            reconstruction_loss=instance.reconstruction_loss,
+            use_layernorm=instance.use_layernorm,
+        ).to(instance.device)
+
+        # Load model weights
+        state_dict = torch.load(
+            os.path.join(dir_path, 'model.pt'),
+            map_location='cpu',
+            weights_only=True
+        )
+        instance.module.load_state_dict(state_dict)
+        instance.is_trained = True
+        instance._teacher_prepared = True
+
+        # Load teacher embeddings
+        z_teacher_path = os.path.join(dir_path, 'Z_teacher.npy')
+        if os.path.exists(z_teacher_path):
+            instance._Z_teacher = np.load(z_teacher_path)
+
+        # Set _X_input from adata for differential expression
+        if hasattr(adata.X, 'toarray'):
+            instance._X_input = adata.X.toarray()
+        else:
+            instance._X_input = np.asarray(adata.X)
+
+        print(f"Loaded scDistill model from {dir_path}")
+        print(f"  n_genes: {n_genes}, n_latent: {instance.n_latent}")
+        print(f"  epochs_trained: {instance._total_epochs_trained}")
+
+        return instance
 
     def __repr__(self) -> str:
         cov = f", covariate={self.covariate_key}" if self.covariate_key else ""

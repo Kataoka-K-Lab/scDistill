@@ -445,10 +445,11 @@ p6 <- line_data %>%
   geom_ribbon(aes(ymin = mean - sd, ymax = mean + sd), alpha = 0.2, color = NA) +
   geom_line(linewidth = 1) +
   geom_point(size = 2.5) +
-  facet_wrap(~metric_label, scales = "free_y", nrow = 1) +
+  facet_wrap(~metric_label, nrow = 1) +
   scale_color_manual(values = teacher_colors) +
   scale_fill_manual(values = teacher_colors) +
   scale_x_continuous(breaks = 1:6, labels = paste0("S", 1:6)) +
+  scale_y_continuous(limits = c(0, 1)) +
   labs(
     title = "Performance Trends Across Scenarios",
     subtitle = "Mean ± SD across n=3 runs",

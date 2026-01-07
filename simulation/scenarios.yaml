@@ -115,6 +115,26 @@ scenario6:
   family: "zinb"  # Override default NB with ZINB
   zero_inflation_prob: 0.3  # 30% dropout rate
 
+scenario7:
+  name: "Low-baseline DE genes (HVG limitation test)"
+  description: "DE genes with near-zero expression in control, high in treated - tests HVG/PCA bias"
+  n_cells: 5000
+  n_genes: 2000
+  n_batches: 2
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "balanced"
+  batch_effect_strength: "medium"
+  biological_effect_strength: "strong"
+  # Scenario 7-specific settings
+  de_pattern: "low_baseline"  # DE genes are near-zero in control, high in treated
+  low_baseline_de_fraction: 0.5  # 50% of DE genes have this pattern (rest are standard)
+  low_baseline_expression: 0.5  # Mean count in control condition (near-zero)
+  high_expression_fold: 100  # Fold change for low-baseline genes (100x increase)
+
 # Reference data settings
 reference_data:
   source: "pbmc3k"  # Use Scanpy's built-in PBMC 3k dataset as reference

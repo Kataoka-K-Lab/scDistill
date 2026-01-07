@@ -167,96 +167,47 @@ class Distiller:
         self.history = None
         self.is_trained = False
 
-    def train(
-        self,
-        max_epochs: int = 200,
-        lr: float = 1e-3,
-        lambda_cosine: float = 2.0,
-        lambda_corr: float = 1.0,
-        early_stopping: bool = True,
-        patience: int = 10,
-        verbose: bool = True,
-    ):
-        """Train the distillation model.
+        # Caching flags for incremental training
+        self._teacher_prepared = False
+        self._X_train = None
+        self._Z_train = None
+        self._X_raw_train = None
+        self._library_size_train = None
+        self._normalize_teacher = False
+        self._total_epochs_trained = 0
+
+    def prepare_teacher(self, verbose: bool = True, weighted_pca: bool = False):
+        """Prepare data and compute teacher embeddings (Harmony).
+
+        This method is called automatically by train() if not already done.
+        Call this explicitly if you want to separate teacher computation from training.
 
         Parameters
         ----------
-        max_epochs : int, default=200
-            Maximum number of training epochs.
-        lr : float, default=1e-3
-            Learning rate.
-        lambda_cosine : float, default=2.0
-            Cosine similarity loss weight for pattern matching.
-            Helps preserve small biological signals (LFC < 0.5).
-            Set to 0.0 to disable.
-        lambda_corr : float, default=1.0
-            Gene-wise correlation loss weight (shift/scale invariant).
-
-            **This is enabled by default for best variance preservation.**
-
-            This loss uses Pearson correlation per gene, which:
-            - Ignores batch-specific mean shifts (shift invariant)
-            - Ignores batch-specific variance scaling (scale invariant)
-            - Preserves relative variation patterns across cells
-            - Treats all genes democratically (no biased weighting)
-
-            Breakthrough results (Phase 3):
-            - Variance preservation: 27.8% → 41.2% (+48%)
-            - DEG F1 score: 0.077 → 0.179 (+131%)
-
-            Recommended configuration:
-            >>> model.train(lambda_cosine=2.0, lambda_corr=1.0)
-        early_stopping : bool, default=True
-            Stop training when loss stops improving.
-        patience : int, default=10
-            Number of epochs to wait for improvement.
         verbose : bool, default=True
             Print progress.
-
-        Notes
-        -----
-        **Input Data Requirements:**
-        - For ZINB models (default): adata.X should be raw counts or log-normalized.
-          The encoder internally applies log1p, so both work. Raw counts are preferred.
-        - For MSE models: adata.X should be log-normalized expression.
-
-        **Best Practice Configuration:**
-
-        >>> # ZINB decoder (default) - best for sparse data
-        >>> model = Distiller(adata, batch_key='batch')  # reconstruction_loss='zinb'
-        >>> model.train(
-        ...     max_epochs=200,
-        ...     lambda_cosine=2.0,    # Pattern preservation
-        ...     lambda_corr=1.0,       # Gene-wise correlation (RECOMMENDED)
-        ...     early_stopping=True
-        ... )
-        >>>
-        >>> # MSE decoder (legacy) - for backward compatibility
-        >>> model = Distiller(adata, batch_key='batch', reconstruction_loss='mse')
-        >>> model.train(...)
-
-        This configuration achieves:
-        - 40%+ variance preservation
-        - Strong batch correction (Silhouette > 0.99)
-        - Improved differential expression detection
-        - Non-negative reconstructed expression (ZINB)
+        weighted_pca : bool, default=False
+            If True, use covariate-weighted PCA. Genes with larger t-statistics
+            between covariate groups get higher weights, preserving covariate-
+            associated signals in the PCA space. Requires covariate_key in teacher.
         """
-        from .nn.distillation import DistillationMLP, train_distillation, pretrain_zinb_autoencoder, get_embedding
+        if self._teacher_prepared:
+            if verbose:
+                print("Teacher already prepared, skipping...", flush=True)
+            return
+
+        from .nn.distillation import DistillationMLP, pretrain_zinb_autoencoder, get_embedding
         import scanpy as sc
 
         if verbose:
-            print("=" * 60)
-            print(f"Distiller: Training with {self.teacher.name}")
-            print(f"  Reconstruction loss: {self.reconstruction_loss.upper()}")
-            if self.reconstruction_loss == 'zinb':
-                print("  Mode: 2-stage (Pre-train → Harmony on Z → Fine-tune)")
-            if self.subsample:
-                print(f"  Subsampling: {self.subsample_method}")
-            print("=" * 60)
+            print("=" * 60, flush=True)
+            print(f"Distiller: Preparing teacher ({self.teacher.name})", flush=True)
+            print(f"  Reconstruction loss: {self.reconstruction_loss.upper()}", flush=True)
+            print("=" * 60, flush=True)
 
         # === Step 1: Prepare data ===
         if verbose:
-            print("\n[1/5] Preparing data..." if self.reconstruction_loss == 'zinb' else "\n[1/3] Preparing data...")
+            print("\n[1/3] Preparing data...", flush=True)
 
         # Get expression (HVG if available)
         if 'highly_variable' in self.adata.var:
@@ -264,12 +215,12 @@ class Distiller:
             self._gene_names = adata_hvg.var_names.values
             X_input = adata_hvg.X
             if verbose:
-                print(f"  Using {len(self._gene_names)} highly variable genes")
+                print(f"  Using {len(self._gene_names)} highly variable genes", flush=True)
         else:
             self._gene_names = self.adata.var_names.values
             X_input = self.adata.X
             if verbose:
-                print(f"  Using all {len(self._gene_names)} genes")
+                print(f"  Using all {len(self._gene_names)} genes", flush=True)
 
         if hasattr(X_input, 'toarray'):
             X_input = X_input.toarray()
@@ -287,11 +238,11 @@ class Distiller:
             self.n_latent = min(50, min(self.adata.n_obs, X_input.shape[1]) - 1)
 
             if verbose:
-                print(f"  Latent dim: {self.n_latent}")
+                print(f"  Latent dim: {self.n_latent}", flush=True)
 
             # === Step 2: Create and Pre-train ZINB Autoencoder ===
             if verbose:
-                print(f"\n[2/5] Pre-training ZINB Autoencoder (reconstruction only)...")
+                print(f"\n[2/3] Pre-training ZINB Autoencoder (reconstruction only)...", flush=True)
 
             self.module = DistillationMLP(
                 input_dim=self._X_input.shape[1],
@@ -307,26 +258,25 @@ class Distiller:
             pretrain_history = pretrain_zinb_autoencoder(
                 model=self.module,
                 X=self._X_input,
-                n_epochs=max_epochs // 2,  # Use half epochs for pre-training
-                learning_rate=lr,
+                n_epochs=100,  # Fixed pre-training epochs
+                learning_rate=1e-3,
                 device=self.device,
                 verbose=verbose,
-                early_stopping=early_stopping,
-                patience=patience,
+                early_stopping=True,
+                patience=10,
             )
 
-            # === Step 3: Get encoder embeddings Z ===
+            # Get encoder embeddings Z
             if verbose:
-                print(f"\n[3/5] Computing encoder embeddings Z...")
+                print(f"\n[2.5/3] Computing encoder embeddings Z...", flush=True)
 
             Z_encoder = get_embedding(self.module, self._X_input, self.device)
             if verbose:
-                print(f"  Z shape: {Z_encoder.shape}")
-                print(f"  Z norm (mean): {np.linalg.norm(Z_encoder, axis=1).mean():.2f}")
+                print(f"  Z shape: {Z_encoder.shape}", flush=True)
 
-            # === Step 4: Apply Harmony to Z ===
+            # Apply Harmony to Z
             if verbose:
-                print(f"\n[4/5] Applying {self.teacher.name} to encoder embeddings Z...")
+                print(f"\n[3/3] Applying {self.teacher.name} to encoder embeddings Z...", flush=True)
 
             self._Z_teacher = self.teacher.fit_transform(
                 X_pca=Z_encoder,  # Use encoder output instead of PCA!
@@ -339,68 +289,87 @@ class Distiller:
             self._Z_teacher_full = self._Z_teacher
 
             if verbose:
-                print(f"  Z_teacher shape: {self._Z_teacher.shape}")
+                print(f"  Z_teacher shape: {self._Z_teacher.shape}", flush=True)
 
-            # === Step 5: Fine-tune with distillation ===
-            if verbose:
-                print(f"\n[5/5] Fine-tuning with distillation loss...")
-
-            # Subsampling (if enabled)
-            X_train = self._X_input
-            Z_train = self._Z_teacher
-
-            if self.subsample:
-                if self.celltype_key not in self.adata.obs.columns:
-                    raise ValueError(
-                        f"celltype_key '{self.celltype_key}' not in adata.obs. "
-                        f"Available: {list(self.adata.obs.columns)}"
-                    )
-
-                self._train_indices = select_representative_cells(
-                    Z_harmony=self._Z_teacher,
-                    obs=self.adata.obs,
-                    n_cells=self.n_subsample,
-                    ratio=self.subsample_ratio,
-                    batch_key=self.batch_key,
-                    celltype_key=self.celltype_key,
-                    condition_key=self.condition_key,
-                    condition_bins=self.condition_bins,
-                    method=self.subsample_method,
-                )
-
-                X_train = self._X_input[self._train_indices]
-                Z_train = self._Z_teacher[self._train_indices]
-
-                if verbose:
-                    print(f"  Selected {len(self._train_indices)} / {len(self._X_input)} cells")
-            else:
-                self._train_indices = None
-
-            # No normalization needed - Z and Z_teacher are in same space
-            normalize = False
+            # Prepare training data
+            self._X_train = self._X_input
+            self._Z_train = self._Z_teacher
+            self._normalize_teacher = False
 
         # ============================================================
         # MSE/NB approach: PCA → Harmony → Distillation
-        # NB uses the same pipeline but with NB decoder (+ Adapter layer)
         # ============================================================
         else:
-            # Compute PCA if needed
-            if 'X_pca' not in self.adata.obsm:
-                if verbose:
-                    print("  Computing PCA...")
-                n_comps = min(50, min(self.adata.n_obs, X_input.shape[1]) - 1)
-                sc.pp.pca(self.adata, n_comps=n_comps)
+            # Compute PCA (standard or weighted)
+            n_comps = min(50, min(self.adata.n_obs, X_input.shape[1]) - 1)
 
-            X_pca = self.adata.obsm['X_pca'].copy()
+            if weighted_pca and hasattr(self.teacher, 'covariate_key') and self.teacher.covariate_key is not None:
+                # === Weighted PCA: weight genes by covariate association ===
+                if verbose:
+                    print("  Computing covariate-weighted PCA...", flush=True)
+
+                covariate_key = self.teacher.covariate_key
+                covariate_values = self.adata.obs[covariate_key].values
+
+                # Get unique groups (for binary/categorical covariate)
+                unique_groups = np.unique(covariate_values)
+                if len(unique_groups) != 2:
+                    raise ValueError(
+                        f"weighted_pca requires binary covariate, got {len(unique_groups)} groups: {unique_groups}"
+                    )
+
+                # Compute t-statistics for each gene
+                from scipy import stats as sp_stats
+                group1_mask = covariate_values == unique_groups[0]
+                group2_mask = covariate_values == unique_groups[1]
+
+                X_dense = X_input if not hasattr(X_input, 'toarray') else X_input.toarray()
+                t_stats = np.zeros(X_dense.shape[1])
+                for g in range(X_dense.shape[1]):
+                    t, _ = sp_stats.ttest_ind(X_dense[group1_mask, g], X_dense[group2_mask, g])
+                    t_stats[g] = t if not np.isnan(t) else 0
+
+                # Normalize weights to [0, 1]
+                weights = np.abs(t_stats) / (np.abs(t_stats).max() + 1e-8)
+
+                if verbose:
+                    top_genes = np.argsort(weights)[-5:][::-1]
+                    print(f"    Top 5 weighted genes: {self._gene_names[top_genes].tolist()}", flush=True)
+                    print(f"    Weight range: [{weights.min():.3f}, {weights.max():.3f}]", flush=True)
+
+                # Apply weights to expression matrix
+                X_weighted = X_dense * weights
+
+                # PCA on weighted data
+                from sklearn.decomposition import PCA
+                pca = PCA(n_components=n_comps)
+                X_pca = pca.fit_transform(X_weighted)
+
+                # Store in adata for compatibility
+                self.adata.obsm['X_pca'] = X_pca
+                self.adata.uns['pca'] = {'variance_ratio': pca.explained_variance_ratio_}
+                self.adata.varm['PCs'] = pca.components_.T
+
+                if verbose:
+                    print(f"    Variance explained: {pca.explained_variance_ratio_.sum()*100:.1f}%", flush=True)
+
+            elif 'X_pca' not in self.adata.obsm:
+                # === Standard PCA ===
+                if verbose:
+                    print("  Computing PCA...", flush=True)
+                sc.pp.pca(self.adata, n_comps=n_comps)
+                X_pca = self.adata.obsm['X_pca'].copy()
+            else:
+                X_pca = self.adata.obsm['X_pca'].copy()
+
             self.n_latent = X_pca.shape[1]
 
             if verbose:
-                print(f"  PCA dim: {self.n_latent}")
+                print(f"  PCA dim: {self.n_latent}", flush=True)
 
             # === Step 2: Teacher correction (on ALL cells) ===
             if verbose:
-                step = "[2/4]" if self.subsample else "[2/3]"
-                print(f"\n{step} Computing teacher signal ({self.teacher.name}) on all {len(X_pca)} cells...")
+                print(f"\n[2/3] Computing teacher signal ({self.teacher.name}) on all {len(X_pca)} cells...", flush=True)
 
             self._Z_teacher = self.teacher.fit_transform(
                 X_pca=X_pca,
@@ -415,16 +384,13 @@ class Distiller:
             # Handle dimension mismatch
             if self._Z_teacher.shape[1] != self.n_latent:
                 if verbose:
-                    print(f"  Teacher output dim: {self._Z_teacher.shape[1]} (adjusted from {self.n_latent})")
+                    print(f"  Teacher output dim: {self._Z_teacher.shape[1]} (adjusted from {self.n_latent})", flush=True)
                 self.n_latent = self._Z_teacher.shape[1]
 
             if verbose:
-                print(f"  Teacher shape: {self._Z_teacher.shape}")
+                print(f"  Teacher shape: {self._Z_teacher.shape}", flush=True)
 
             # === Prepare raw counts and library size for NB mode ===
-            X_raw_train = None
-            library_size_train = None
-
             if self.reconstruction_loss == 'nb':
                 # Get raw counts for NB loss
                 if 'counts' in self.adata.layers:
@@ -445,16 +411,16 @@ class Distiller:
                 self._library_size = self._X_raw.sum(axis=1).astype(np.float32)
 
                 if verbose:
-                    print(f"  NB mode: Raw counts shape {self._X_raw.shape}")
-                    print(f"  Library size: mean={self._library_size.mean():.1f}, std={self._library_size.std():.1f}")
+                    print(f"  NB mode: Raw counts shape {self._X_raw.shape}", flush=True)
+                    print(f"  Library size: mean={self._library_size.mean():.1f}, std={self._library_size.std():.1f}", flush=True)
 
             # === Subsampling (if enabled) ===
-            X_train = self._X_input
-            Z_train = self._Z_teacher
+            self._X_train = self._X_input
+            self._Z_train = self._Z_teacher
 
             if self.subsample:
                 if verbose:
-                    print(f"\n[3/4] Selecting representative cells ({self.subsample_method})...")
+                    print(f"\n[3/3] Selecting representative cells ({self.subsample_method})...", flush=True)
 
                 if self.celltype_key not in self.adata.obs.columns:
                     raise ValueError(
@@ -474,28 +440,27 @@ class Distiller:
                     method=self.subsample_method,
                 )
 
-                X_train = self._X_input[self._train_indices]
-                Z_train = self._Z_teacher[self._train_indices]
+                self._X_train = self._X_input[self._train_indices]
+                self._Z_train = self._Z_teacher[self._train_indices]
 
                 # Also subsample raw counts and library size for NB mode
                 if self.reconstruction_loss == 'nb':
-                    X_raw_train = self._X_raw[self._train_indices]
-                    library_size_train = self._library_size[self._train_indices]
+                    self._X_raw_train = self._X_raw[self._train_indices]
+                    self._library_size_train = self._library_size[self._train_indices]
 
                 if verbose:
                     print(f"  Selected {len(self._train_indices)} / {len(self._X_input)} cells "
-                          f"({100*len(self._train_indices)/len(self._X_input):.1f}%)")
+                          f"({100*len(self._train_indices)/len(self._X_input):.1f}%)", flush=True)
             else:
                 self._train_indices = None
                 # Use full data for NB mode
                 if self.reconstruction_loss == 'nb':
-                    X_raw_train = self._X_raw
-                    library_size_train = self._library_size
+                    self._X_raw_train = self._X_raw
+                    self._library_size_train = self._library_size
 
-            # === Create MLP model ===
+            # === Create MLP model (only if not ZINB which already created it) ===
             if verbose:
-                step = "[4/4]" if self.subsample else "[3/3]"
-                print(f"\n{step} Training MLP encoder-decoder...")
+                print(f"\n[3/3] Creating MLP encoder-decoder...", flush=True)
 
             self.module = DistillationMLP(
                 input_dim=self._X_input.shape[1],
@@ -509,45 +474,97 @@ class Distiller:
             )
 
             # Use teacher's needs_normalization setting
-            normalize = getattr(self.teacher, 'needs_normalization', False)
-            if verbose and normalize:
-                print(f"  Teacher {self.teacher.name} requires normalization")
+            self._normalize_teacher = getattr(self.teacher, 'needs_normalization', False)
+            if verbose and self._normalize_teacher:
+                print(f"  Teacher {self.teacher.name} requires normalization", flush=True)
+
+        self._teacher_prepared = True
+        if verbose:
+            print("\n" + "=" * 60, flush=True)
+            print("Teacher preparation complete!", flush=True)
+            print("=" * 60, flush=True)
+
+    def train(
+        self,
+        max_epochs: int = 200,
+        lr: float = 1e-3,
+        lambda_cosine: float = 2.0,
+        lambda_corr: float = 1.0,
+        early_stopping: bool = True,
+        patience: int = 10,
+        verbose: bool = True,
+    ):
+        """Train the distillation model.
+
+        If teacher has not been prepared, this will call prepare_teacher() first.
+        If already trained, this will continue training from the current state.
+
+        Parameters
+        ----------
+        max_epochs : int, default=200
+            Maximum number of training epochs for this call.
+        lr : float, default=1e-3
+            Learning rate.
+        lambda_cosine : float, default=2.0
+            Cosine similarity loss weight for pattern matching.
+        lambda_corr : float, default=1.0
+            Gene-wise correlation loss weight (shift/scale invariant).
+        early_stopping : bool, default=True
+            Stop training when loss stops improving.
+        patience : int, default=10
+            Number of epochs to wait for improvement.
+        verbose : bool, default=True
+            Print progress.
+        """
+        from .nn.distillation import train_distillation
+
+        # Prepare teacher if not already done
+        if not self._teacher_prepared:
+            self.prepare_teacher(verbose=verbose)
+
+        # Training epochs info
+        start_epoch = self._total_epochs_trained + 1
+        end_epoch = self._total_epochs_trained + max_epochs
+
+        if verbose:
+            print("=" * 60, flush=True)
+            print(f"Training MLP (epochs {start_epoch} to {end_epoch})", flush=True)
+            print("=" * 60, flush=True)
 
         self.history = train_distillation(
             model=self.module,
-            X=X_train,  # Use subsampled data if enabled
-            Z_teacher=Z_train,
+            X=self._X_train,
+            Z_teacher=self._Z_train,
             n_epochs=max_epochs,
             learning_rate=lr,
             lambda_recon=1.0,
             lambda_cosine=lambda_cosine,
             lambda_corr=lambda_corr,
-            X_raw=X_raw_train,  # Raw counts for NB loss
-            library_size=library_size_train,  # Library size for NB
-            normalize_teacher=normalize,
+            X_raw=self._X_raw_train if hasattr(self, '_X_raw_train') else None,
+            library_size=self._library_size_train if hasattr(self, '_library_size_train') else None,
+            normalize_teacher=self._normalize_teacher,
             device=self.device,
             verbose=verbose,
             early_stopping=early_stopping,
             patience=patience,
+            epoch_offset=self._total_epochs_trained,  # Pass offset for correct epoch numbering
         )
 
+        self._total_epochs_trained += max_epochs
         self.is_trained = True
 
         if verbose:
-            print("\n" + "=" * 60)
-            print("Training complete!")
-            print(f"  Teacher: {self.teacher.name}")
-            if self.subsample:
-                print(f"  Trained on: {len(X_train)} / {len(self._X_input)} cells "
-                      f"({100*len(X_train)/len(self._X_input):.1f}%)")
-            print(f"  Final loss: {self.history['loss_total'][-1]:.4f}")
-            print(f"  Distillation: {self.history['loss_distillation'][-1]:.4f}")
+            print("\n" + "=" * 60, flush=True)
+            print(f"Training complete! (Total epochs: {self._total_epochs_trained})", flush=True)
+            print(f"  Teacher: {self.teacher.name}", flush=True)
+            print(f"  Final loss: {self.history['loss_total'][-1]:.4f}", flush=True)
+            print(f"  Distillation: {self.history['loss_distillation'][-1]:.4f}", flush=True)
             if lambda_cosine > 0:
-                print(f"  Cosine: {self.history['loss_cosine'][-1]:.4f}")
+                print(f"  Cosine: {self.history['loss_cosine'][-1]:.4f}", flush=True)
             if lambda_corr > 0:
-                print(f"  Correlation: {self.history['loss_corr'][-1]:.4f}")
-            print(f"  Reconstruction: {self.history['loss_reconstruction'][-1]:.4f}")
-            print("=" * 60)
+                print(f"  Correlation: {self.history['loss_corr'][-1]:.4f}", flush=True)
+            print(f"  Reconstruction: {self.history['loss_reconstruction'][-1]:.4f}", flush=True)
+            print("=" * 60, flush=True)
 
     def get_teacher_representation(
         self,
@@ -829,6 +846,8 @@ class Distiller:
             'celltype_key': self.celltype_key,
             'condition_key': self.condition_key,
             'condition_bins': self.condition_bins,
+            # Training state
+            'total_epochs_trained': self._total_epochs_trained,
         }
         with open(os.path.join(dir_path, 'config.pkl'), 'wb') as f:
             pickle.dump(config, f)
@@ -840,7 +859,7 @@ class Distiller:
         if self._train_indices is not None:
             np.save(os.path.join(dir_path, 'train_indices.npy'), self._train_indices)
 
-        print(f"Model saved to {dir_path}")
+        print(f"Model saved to {dir_path}", flush=True)
 
     @classmethod
     def load(cls, dir_path: str, adata: Optional[AnnData] = None) -> "Distiller":
@@ -895,7 +914,7 @@ class Distiller:
             n_layers_encoder=config.get('n_layers_encoder', 2),
             n_layers_decoder=config.get('n_layers_decoder', 2),
             dropout_rate=config.get('dropout_rate', 0.1),
-            reconstruction_loss=config.get('reconstruction_loss', 'zinb'),
+            reconstruction_loss=config.get('reconstruction_loss', 'mse'),
             subsample=config.get('subsample', False),
             n_subsample=config.get('n_subsample'),
             subsample_ratio=config.get('subsample_ratio'),
@@ -908,6 +927,7 @@ class Distiller:
         # Set n_latent from config
         instance.n_latent = config.get('n_latent', 50)
         instance._gene_names = gene_names
+        instance._total_epochs_trained = config.get('total_epochs_trained', 0)
 
         # Create module with correct dimensions
         from .nn import DistillationMLP
@@ -930,6 +950,7 @@ class Distiller:
         )
         instance.module.load_state_dict(state_dict)
         instance.is_trained = True
+        instance._teacher_prepared = True
 
         # Load teacher embeddings
         z_teacher_path = os.path.join(dir_path, 'Z_teacher.npy')
@@ -960,8 +981,10 @@ class Distiller:
                 if hasattr(X_input, 'toarray'):
                     X_input = X_input.toarray()
                 instance._X_input = X_input.astype(np.float32)
+                instance._X_train = instance._X_input
+                instance._Z_train = instance._Z_teacher
 
-        print(f"Model loaded from {dir_path}")
+        print(f"Model loaded from {dir_path}", flush=True)
         return instance
 
     def __repr__(self) -> str:
