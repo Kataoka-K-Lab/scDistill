@@ -19,6 +19,272 @@ import torch.nn.functional as F
 import numpy as np
 from typing import Optional, Dict
 from tqdm import tqdm
+from sklearn.linear_model import Ridge
+
+
+class RidgeDecoder:
+    """Linear Ridge decoder for gene expression reconstruction.
+
+    A simple linear decoder using Ridge regression. This provides better
+    preservation of log fold change (LFC) signals compared to MLP decoders,
+    as it doesn't introduce non-linear distortions.
+
+    Advantages over MLP:
+    - No overfitting on training data
+    - Better preservation of LFC signal
+    - Faster training (closed-form solution)
+
+    Parameters
+    ----------
+    alpha : float, default=1.0
+        Ridge regularization strength.
+    """
+
+    def __init__(self, alpha: float = 1.0):
+        self.alpha = alpha
+        self.model = None
+        self.fitted = False
+
+    def fit(self, Z: np.ndarray, X: np.ndarray):
+        """Fit Ridge regression from latent Z to expression X.
+
+        Parameters
+        ----------
+        Z : np.ndarray
+            Latent embeddings (n_cells, n_latent)
+        X : np.ndarray
+            Target expression matrix (n_cells, n_genes)
+        """
+        self.model = Ridge(alpha=self.alpha)
+        self.model.fit(Z, X)
+        self.fitted = True
+
+    def predict(self, Z: np.ndarray) -> np.ndarray:
+        """Predict expression from latent embeddings.
+
+        Parameters
+        ----------
+        Z : np.ndarray
+            Latent embeddings (n_cells, n_latent)
+
+        Returns
+        -------
+        X_pred : np.ndarray
+            Predicted expression (n_cells, n_genes)
+        """
+        if not self.fitted:
+            raise RuntimeError("RidgeDecoder not fitted yet. Call fit() first.")
+        return self.model.predict(Z)
+
+
+class CovariatePreservingEncoder(nn.Module):
+    """Pre-training encoder that preserves covariate information in latent space.
+
+    Unlike PCA which only captures variance, this encoder learns a latent space
+    that can:
+    1. Reconstruct the original gene expression (like autoencoder)
+    2. Preserve covariate-related variation (unlike PCA)
+
+    This addresses the core issue where PCA loses low-variance high-LFC genes.
+    By training with both reconstruction loss and covariate prediction loss,
+    the latent space is forced to encode covariate-related information.
+
+    Parameters
+    ----------
+    n_input : int
+        Number of input features (genes)
+    n_latent : int, default=50
+        Dimension of latent space
+    n_hidden : int, default=256
+        Hidden layer dimension
+    n_covariate_classes : int, default=2
+        Number of covariate categories (e.g., 2 for young/old)
+    dropout_rate : float, default=0.1
+        Dropout rate
+    """
+
+    def __init__(
+        self,
+        n_input: int,
+        n_latent: int = 50,
+        n_hidden: int = 256,
+        n_covariate_classes: int = 2,
+        dropout_rate: float = 0.1,
+    ):
+        super().__init__()
+        self.n_input = n_input
+        self.n_latent = n_latent
+
+        # Encoder: X -> Z
+        self.encoder = nn.Sequential(
+            nn.Linear(n_input, n_hidden),
+            nn.LayerNorm(n_hidden),
+            nn.ReLU(),
+            nn.Dropout(dropout_rate),
+            nn.Linear(n_hidden, n_hidden),
+            nn.LayerNorm(n_hidden),
+            nn.ReLU(),
+            nn.Dropout(dropout_rate),
+            nn.Linear(n_hidden, n_latent),
+        )
+
+        # Decoder: Z -> X_recon
+        self.decoder = nn.Sequential(
+            nn.Linear(n_latent, n_hidden),
+            nn.LayerNorm(n_hidden),
+            nn.ReLU(),
+            nn.Dropout(dropout_rate),
+            nn.Linear(n_hidden, n_hidden),
+            nn.LayerNorm(n_hidden),
+            nn.ReLU(),
+            nn.Dropout(dropout_rate),
+            nn.Linear(n_hidden, n_input),
+        )
+
+        # Covariate predictor: Z -> covariate class
+        self.covariate_predictor = nn.Sequential(
+            nn.Linear(n_latent, n_hidden // 2),
+            nn.ReLU(),
+            nn.Linear(n_hidden // 2, n_covariate_classes),
+        )
+
+    def encode(self, x: torch.Tensor) -> torch.Tensor:
+        """Encode input to latent space."""
+        return self.encoder(x)
+
+    def decode(self, z: torch.Tensor) -> torch.Tensor:
+        """Decode latent to reconstruction."""
+        return self.decoder(z)
+
+    def predict_covariate(self, z: torch.Tensor) -> torch.Tensor:
+        """Predict covariate class from latent."""
+        return self.covariate_predictor(z)
+
+    def forward(self, x: torch.Tensor):
+        """Forward pass returning z, x_recon, and covariate_logits."""
+        z = self.encode(x)
+        x_recon = self.decode(z)
+        covariate_logits = self.predict_covariate(z)
+        return z, x_recon, covariate_logits
+
+
+def train_covariate_preserving_encoder(
+    X: np.ndarray,
+    covariate_labels: np.ndarray,
+    n_latent: int = 50,
+    n_hidden: int = 256,
+    epochs: int = 100,
+    batch_size: int = 512,
+    lr: float = 1e-3,
+    lambda_covariate: float = 1.0,
+    device: str = 'cuda',
+    verbose: bool = True,
+) -> CovariatePreservingEncoder:
+    """Train CovariatePreservingEncoder.
+
+    Parameters
+    ----------
+    X : np.ndarray
+        Gene expression matrix (n_cells, n_genes), should be normalized (e.g., log2CPM)
+    covariate_labels : np.ndarray
+        Covariate labels as integers (n_cells,), e.g., 0=young, 1=old
+    n_latent : int
+        Latent dimension
+    n_hidden : int
+        Hidden layer size
+    epochs : int
+        Number of training epochs
+    batch_size : int
+        Batch size
+    lr : float
+        Learning rate
+    lambda_covariate : float
+        Weight for covariate prediction loss
+    device : str
+        'cuda' or 'cpu'
+    verbose : bool
+        Print progress
+
+    Returns
+    -------
+    model : CovariatePreservingEncoder
+        Trained encoder model
+    """
+    if device == 'cuda' and not torch.cuda.is_available():
+        device = 'cpu'
+
+    n_cells, n_genes = X.shape
+    n_classes = len(np.unique(covariate_labels))
+
+    # Create model
+    model = CovariatePreservingEncoder(
+        n_input=n_genes,
+        n_latent=n_latent,
+        n_hidden=n_hidden,
+        n_covariate_classes=n_classes,
+    ).to(device)
+
+    # Prepare data
+    X_tensor = torch.FloatTensor(X).to(device)
+    y_tensor = torch.LongTensor(covariate_labels).to(device)
+
+    dataset = torch.utils.data.TensorDataset(X_tensor, y_tensor)
+    loader = torch.utils.data.DataLoader(dataset, batch_size=batch_size, shuffle=True)
+
+    # Optimizer
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+
+    # Training loop
+    model.train()
+    pbar = tqdm(range(epochs), disable=not verbose, desc="Pre-training encoder")
+
+    for epoch in pbar:
+        total_loss = 0
+        total_recon = 0
+        total_cov = 0
+
+        for x_batch, y_batch in loader:
+            optimizer.zero_grad()
+
+            z, x_recon, cov_logits = model(x_batch)
+
+            # Reconstruction loss (MSE)
+            loss_recon = F.mse_loss(x_recon, x_batch)
+
+            # Covariate prediction loss (CrossEntropy)
+            loss_covariate = F.cross_entropy(cov_logits, y_batch)
+
+            # Total loss
+            loss = loss_recon + lambda_covariate * loss_covariate
+
+            loss.backward()
+            optimizer.step()
+
+            total_loss += loss.item() * len(x_batch)
+            total_recon += loss_recon.item() * len(x_batch)
+            total_cov += loss_covariate.item() * len(x_batch)
+
+        avg_loss = total_loss / n_cells
+        avg_recon = total_recon / n_cells
+        avg_cov = total_cov / n_cells
+
+        # Compute covariate prediction accuracy
+        model.eval()
+        with torch.no_grad():
+            z_all = model.encode(X_tensor)
+            cov_pred = model.predict_covariate(z_all).argmax(dim=1)
+            acc = (cov_pred == y_tensor).float().mean().item()
+        model.train()
+
+        pbar.set_postfix({
+            'loss': f'{avg_loss:.4f}',
+            'recon': f'{avg_recon:.4f}',
+            'cov': f'{avg_cov:.4f}',
+            'acc': f'{acc:.2%}'
+        })
+
+    model.eval()
+    return model
 
 
 def compute_loading_weights(

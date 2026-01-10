@@ -7,9 +7,16 @@ from .distillation import (
     pretrain_zinb_autoencoder,
     get_embedding,
     get_reconstructed_expression,
+    RidgeDecoder as _LegacyRidgeDecoder,  # Backward compat alias
     # Backward compatibility
     HarmonyMLP,
     train_harmony_distillation,
+)
+from .decoders import (
+    BaseDecoder,
+    RidgeDecoder,
+    MLPDecoder,
+    create_decoder,
 )
 
 __all__ = [
@@ -19,6 +26,11 @@ __all__ = [
     "pretrain_zinb_autoencoder",
     "get_embedding",
     "get_reconstructed_expression",
+    # Decoders
+    "BaseDecoder",
+    "RidgeDecoder",
+    "MLPDecoder",
+    "create_decoder",
     # ZINB / NB
     "ZINB",
     "zinb_nll",

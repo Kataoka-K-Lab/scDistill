@@ -2,7 +2,8 @@
 
 import numpy as np
 import pandas as pd
-from typing import Optional
+import warnings
+from typing import Optional, List
 from .base import BaseTeacher
 
 
@@ -20,25 +21,52 @@ class CombatTeacher(BaseTeacher):
     parametric : bool, default=True
         Use parametric empirical Bayes.
     covariate_cols : list of str, optional
+        Column names in obs to protect as covariates.
+        Deprecated: use covariate_keys instead.
+    covariate_keys : list of str, optional
         Column names in obs to protect as covariates (e.g., ['condition']).
         These biological variables will be preserved during batch correction.
+        Takes precedence over covariate_cols.
 
     Examples
     --------
     >>> teacher = CombatTeacher()
     >>> Z_corrected = teacher.fit_transform(X_pca, batch_labels)
 
-    >>> # Protect condition as covariate
-    >>> teacher = CombatTeacher(covariate_cols=['condition'])
+    >>> # Protect condition as covariate (new API)
+    >>> teacher = CombatTeacher(covariate_keys=['condition'])
     >>> Z_corrected = teacher.fit_transform(X_pca, batch_labels, obs=adata.obs)
+
+    >>> # Old API (still supported)
+    >>> teacher = CombatTeacher(covariate_cols=['condition'])
     """
 
     name = "CombatTeacher"
 
-    def __init__(self, parametric: bool = True, covariate_cols: Optional[list] = None):
-        super().__init__()
+    def __init__(
+        self,
+        parametric: bool = True,
+        covariate_cols: Optional[List[str]] = None,
+        covariate_keys: Optional[List[str]] = None,
+    ):
+        # Handle covariate_cols / covariate_keys compatibility
+        resolved_keys = None
+        if covariate_keys is not None:
+            resolved_keys = covariate_keys
+            if covariate_cols is not None:
+                warnings.warn(
+                    "Both covariate_cols and covariate_keys provided. "
+                    "Using covariate_keys.",
+                    DeprecationWarning,
+                )
+        elif covariate_cols is not None:
+            resolved_keys = covariate_cols
+
+        super().__init__(covariate_keys=resolved_keys)
+
         self.parametric = parametric
-        self.covariate_cols = covariate_cols
+        # Keep covariate_cols for backward compatibility
+        self.covariate_cols = resolved_keys
 
     def fit_transform(
         self,

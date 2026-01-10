@@ -13,23 +13,31 @@ Example
 >>> from scdistill import Distiller
 >>> from scdistill.teachers import HarmonyTeacher, CombatTeacher
 >>>
->>> # Use Harmony teacher
->>> model = Distiller(adata, teacher=HarmonyTeacher(covariate_key='age'))
+>>> # Simple usage (recommended)
+>>> model = Distiller(adata, batch_key="batch")
 >>> model.train()
 >>>
->>> # Use ComBat teacher
->>> model = Distiller(adata, teacher=CombatTeacher())
+>>> # With covariate protection
+>>> model = Distiller(adata, batch_key="batch", covariate_key="age")
+>>> model.train()
+>>>
+>>> # Using config object
+>>> from scdistill.config import DistillerConfig
+>>> config = DistillerConfig(teacher="ComBat", covariate_keys=["age"])
+>>> model = Distiller(adata, batch_key="batch", config=config)
 >>> model.train()
 """
 
 import torch
 import numpy as np
 import pandas as pd
+import warnings
 from typing import Optional, List, Union, Literal
 from anndata import AnnData
 
 from .teachers.base import BaseTeacher
 from .teachers.harmony import HarmonyTeacher
+from .config import DistillerConfig, SubsampleConfig
 from .subsampling import select_representative_cells
 
 
@@ -43,12 +51,20 @@ class Distiller:
     Parameters
     ----------
     adata : AnnData
-        AnnData object with log-normalized expression.
+        AnnData object with expression data.
     batch_key : str
         Key in adata.obs for batch labels.
-    teacher : BaseTeacher, optional
-        Teacher model for batch correction.
-        Default: HarmonyTeacher()
+    config : DistillerConfig, optional
+        Configuration object. If provided, other parameters are ignored.
+    teacher : BaseTeacher or str, optional
+        Teacher model or name ("Harmony", "ComBat", "Scanorama").
+        Default: "Harmony" (HarmonyTeacher)
+    covariate_key : str, optional
+        Key in adata.obs for covariate to protect (e.g., "age").
+        Shorthand for config.covariate_key.
+
+    **Advanced Parameters** (prefer using DistillerConfig for these):
+
     n_hidden : int, default=128
         Hidden layer size in MLP.
     n_layers_encoder : int, default=2
@@ -58,51 +74,37 @@ class Distiller:
     dropout_rate : float, default=0.1
         Dropout rate for encoder.
     reconstruction_loss : str, default='mse'
-        Type of reconstruction loss:
-        - 'mse': Gaussian decoder with MSE loss (for log-normalized input) [DEFAULT]
-          Works well for most cases with good variance preservation.
-        - 'nb': Negative Binomial decoder with Adapter Layer
-          Hybrid architecture: Encoder targets PCA/Harmony space,
-          Adapter + NB decoder outputs count distribution.
-          Guarantees non-negative output. Recommended for very sparse data.
-        - 'zinb': ZINB decoder with NLL loss (for raw count input)
-          Requires 2-stage training. Use 'nb' instead for simpler workflow.
-    subsample : bool, default=False
-        If True, train on representative cells only (faster for large datasets).
-    n_subsample : int, optional
-        Number of cells to use for training. If None, uses subsample_ratio.
-    subsample_ratio : float, default=0.1
-        Fraction of cells to use for training if n_subsample is None.
-    subsample_method : str, default="geosketch"
-        Subsampling method: "geosketch" or "kmeans_medoid".
-    celltype_key : str, default="cell_type"
-        Key in adata.obs for cell type labels (used for stratified sampling).
-    condition_key : str, optional
-        Key in adata.obs for continuous covariate (e.g., "age").
-    condition_bins : int, default=6
-        Number of bins for discretizing continuous condition.
+        Loss type: 'mse', 'nb', or 'zinb'.
+    normalize : str, default='cpm'
+        Normalization: 'cpm' or 'log1p'.
+    s_method : str, default='ridge'
+        Decoder method: 'ridge' or 'mlp'.
+    t_latent_method : str, default='pretrain'
+        Teacher latent method: 'pretrain' or 'pca'.
 
     Attributes
     ----------
     teacher : BaseTeacher
         The teacher model.
-    Z_teacher : np.ndarray
-        Teacher's corrected embeddings (after train()).
-    Z_student : np.ndarray
-        Student's embeddings (after train()).
+    config : DistillerConfig
+        Configuration used for this model.
 
     Examples
     --------
     >>> from scdistill import Distiller
-    >>> from scdistill.teachers import HarmonyTeacher, CombatTeacher
     >>>
-    >>> # With default Harmony teacher
-    >>> model = Distiller(adata, batch_key='batch')
+    >>> # Simple usage (recommended)
+    >>> model = Distiller(adata, batch_key="batch")
     >>> model.train()
     >>>
-    >>> # With ComBat teacher
-    >>> model = Distiller(adata, batch_key='batch', teacher=CombatTeacher())
+    >>> # With covariate protection
+    >>> model = Distiller(adata, batch_key="batch", covariate_key="age")
     >>> model.train()
+    >>>
+    >>> # Using config object
+    >>> from scdistill.config import DistillerConfig
+    >>> config = DistillerConfig(teacher="Harmony", covariate_key="age")
+    >>> model = Distiller(adata, batch_key="batch", config=config)
     >>>
     >>> # Get outputs
     >>> Z_teacher = model.get_teacher_representation()
@@ -114,12 +116,20 @@ class Distiller:
         self,
         adata: AnnData,
         batch_key: str,
-        teacher: Optional[BaseTeacher] = None,
-        n_hidden: int = 128,
-        n_layers_encoder: int = 2,
-        n_layers_decoder: int = 2,
-        dropout_rate: float = 0.1,
-        reconstruction_loss: str = 'mse',
+        # New config-based API
+        config: Optional[DistillerConfig] = None,
+        # Common parameters (shortcuts)
+        teacher: Optional[Union[BaseTeacher, str]] = None,
+        covariate_key: Optional[str] = None,
+        # === Legacy parameters (backward compatibility) ===
+        t_latent_method: Optional[Literal["pca", "pretrain"]] = None,
+        normalize: Optional[Literal["log1p", "cpm"]] = None,
+        s_method: Optional[Literal["mlp", "ridge"]] = None,
+        n_hidden: Optional[int] = None,
+        n_layers_encoder: Optional[int] = None,
+        n_layers_decoder: Optional[int] = None,
+        dropout_rate: Optional[float] = None,
+        reconstruction_loss: Optional[str] = None,
         # Subsampling parameters
         subsample: bool = False,
         n_subsample: Optional[int] = None,
@@ -128,7 +138,7 @@ class Distiller:
         celltype_key: str = "cell_type",
         condition_key: Optional[str] = None,
         condition_bins: int = 6,
-        use_layernorm: bool = True,  # LayerNorm at encoder output for batch mixing preservation
+        use_layernorm: Optional[bool] = None,
     ):
         # Validate
         if batch_key not in adata.obs:
@@ -136,13 +146,42 @@ class Distiller:
 
         self.adata = adata
         self.batch_key = batch_key
-        self.teacher = teacher if teacher is not None else HarmonyTeacher()
-        self.n_hidden = n_hidden
-        self.n_layers_encoder = n_layers_encoder
-        self.n_layers_decoder = n_layers_decoder
-        self.dropout_rate = dropout_rate
-        self.reconstruction_loss = reconstruction_loss
-        self.use_layernorm = use_layernorm
+
+        # === Build configuration ===
+        # Priority: config > explicit params > defaults
+        if config is not None:
+            self.config = config
+        else:
+            # Build config from explicit parameters or defaults
+            self.config = DistillerConfig(
+                teacher="Harmony",  # Will be overridden by teacher param
+                covariate_key=covariate_key,
+                n_hidden=n_hidden if n_hidden is not None else 128,
+                n_layers_encoder=n_layers_encoder if n_layers_encoder is not None else 2,
+                n_layers_decoder=n_layers_decoder if n_layers_decoder is not None else 2,
+                dropout_rate=dropout_rate if dropout_rate is not None else 0.1,
+                reconstruction_loss=reconstruction_loss if reconstruction_loss is not None else "mse",
+                decoder=s_method if s_method is not None else "ridge",
+                normalize=normalize if normalize is not None else "cpm",
+                t_latent_method=t_latent_method if t_latent_method is not None else "pretrain",
+                use_layernorm=use_layernorm if use_layernorm is not None else True,
+            )
+
+        # === Setup teacher ===
+        self.teacher = self._resolve_teacher(teacher, covariate_key)
+
+        # Main API parameters (from config)
+        self.t_latent_method = self.config.t_latent_method
+        self.normalize = self.config.normalize
+        self.s_method = self.config.decoder
+
+        # MLP architecture (from config)
+        self.n_hidden = self.config.n_hidden
+        self.n_layers_encoder = self.config.n_layers_encoder
+        self.n_layers_decoder = self.config.n_layers_decoder
+        self.dropout_rate = self.config.dropout_rate
+        self.reconstruction_loss = self.config.reconstruction_loss
+        self.use_layernorm = self.config.use_layernorm
 
         # Subsampling config
         self.subsample = subsample
@@ -157,8 +196,7 @@ class Distiller:
 
         # Internal state
         self.module = None
-        self._Z_teacher = None      # Full teacher embeddings (N,)
-        self._Z_teacher_full = None  # Same as above, kept for clarity
+        self._Z_teacher = None      # Full teacher embeddings (N, n_latent)
         self._X_input = None        # Full input expression (N, G)
         self._X_corrected = None    # Batch-corrected expression (N, G) - computed lazily
         self._train_indices = None  # Indices used for training (K,) if subsampled
@@ -176,7 +214,115 @@ class Distiller:
         self._normalize_teacher = False
         self._total_epochs_trained = 0
 
-    def prepare_teacher(self, verbose: bool = True, weighted_pca: bool = False):
+        # CPM normalization and Ridge decoder
+        self._X_cpm = None  # CPM data for decoding (when normalize='cpm')
+        self._ridge_decoder = None  # Ridge decoder instance (when s_method='ridge')
+
+    def _resolve_teacher(
+        self,
+        teacher: Optional[Union[BaseTeacher, str]],
+        covariate_key: Optional[str],
+    ) -> BaseTeacher:
+        """Resolve teacher from various input types.
+
+        Parameters
+        ----------
+        teacher : BaseTeacher, str, or None
+            Teacher specification.
+        covariate_key : str, optional
+            Covariate to protect.
+
+        Returns
+        -------
+        BaseTeacher
+            Resolved teacher instance.
+        """
+        from .teachers.combat import CombatTeacher
+
+        # Get covariate from config if not provided
+        if covariate_key is None:
+            covariate_key = self.config.covariate_key
+
+        # Already a BaseTeacher instance
+        if isinstance(teacher, BaseTeacher):
+            return teacher
+
+        # String name → create teacher
+        if isinstance(teacher, str):
+            teacher_name = teacher.lower()
+            if teacher_name in ("harmony", "harmonyteacher"):
+                return HarmonyTeacher(covariate_key=covariate_key)
+            elif teacher_name in ("combat", "combatteacher"):
+                cov_cols = [covariate_key] if covariate_key else None
+                return CombatTeacher(covariate_cols=cov_cols)
+            elif teacher_name in ("scanorama", "scanoramateacher"):
+                from .teachers.scanorama import ScanoramaTeacher
+                return ScanoramaTeacher()
+            else:
+                raise ValueError(
+                    f"Unknown teacher: '{teacher}'. "
+                    f"Options: 'Harmony', 'ComBat', 'Scanorama'"
+                )
+
+        # None → use config.teacher or default
+        if teacher is None:
+            teacher_name = self.config.teacher.lower()
+            if teacher_name in ("harmony", "harmonyteacher"):
+                return HarmonyTeacher(covariate_key=covariate_key)
+            elif teacher_name in ("combat", "combatteacher"):
+                cov_cols = [covariate_key] if covariate_key else None
+                return CombatTeacher(covariate_cols=cov_cols)
+            elif teacher_name in ("scanorama", "scanoramateacher"):
+                from .teachers.scanorama import ScanoramaTeacher
+                return ScanoramaTeacher()
+            else:
+                return HarmonyTeacher(covariate_key=covariate_key)
+
+        raise ValueError(f"Invalid teacher type: {type(teacher)}")
+
+    def _get_expression_data(self, adata_subset: AnnData) -> np.ndarray:
+        """Get expression data with appropriate normalization.
+
+        IMPORTANT: Avoids double normalization!
+        - 'cpm': Uses raw counts from layers['counts'], applies CPM + log2
+        - 'log1p': Uses adata.X as-is (assumes already log-normalized)
+
+        Parameters
+        ----------
+        adata_subset : AnnData
+            AnnData object (possibly subset to HVG)
+
+        Returns
+        -------
+        X_norm : np.ndarray
+            Normalized expression matrix (n_cells, n_genes)
+        """
+        if self.normalize == 'cpm':
+            # CPM mode: MUST use raw counts
+            if 'counts' not in adata_subset.layers:
+                raise ValueError(
+                    "normalize='cpm' requires raw counts in adata.layers['counts']. "
+                    "Store raw counts before normalization: adata.layers['counts'] = adata.X.copy()"
+                )
+            X_raw = adata_subset.layers['counts']
+            if hasattr(X_raw, 'toarray'):
+                X_raw = X_raw.toarray()
+
+            # CPM + log2
+            X_cpm = X_raw / X_raw.sum(axis=1, keepdims=True) * 1e6
+            self._X_cpm = X_cpm.astype(np.float32)  # Store for decoding
+            X_norm = np.log2(X_cpm + 1)
+
+        else:  # 'log1p'
+            # log1p mode: Use adata.X directly (assumes pre-normalized)
+            X_norm = adata_subset.X
+            if hasattr(X_norm, 'toarray'):
+                X_norm = X_norm.toarray()
+            self._X_cpm = None  # Not using CPM space
+
+        return X_norm.astype(np.float32)
+
+    def prepare_teacher(self, verbose: bool = True):
         """Prepare data and compute teacher embeddings (Harmony).
 
         This method is called automatically by train() if not already done.
@@ -186,10 +332,6 @@ class Distiller:
         ----------
         verbose : bool, default=True
             Print progress.
-        weighted_pca : bool, default=False
-            If True, use covariate-weighted PCA. Genes with larger t-statistics
-            between covariate groups get higher weights, preserving covariate-
-            associated signals in the PCA space. Requires covariate_key in teacher.
         """
         if self._teacher_prepared:
             if verbose:
@@ -213,18 +355,16 @@ class Distiller:
         if 'highly_variable' in self.adata.var:
             adata_hvg = self.adata[:, self.adata.var['highly_variable']]
             self._gene_names = adata_hvg.var_names.values
-            X_input = adata_hvg.X
+            self._X_input = self._get_expression_data(adata_hvg)
             if verbose:
                 print(f"  Using {len(self._gene_names)} highly variable genes", flush=True)
+                print(f"  Normalization: {self.normalize.upper()}", flush=True)
         else:
             self._gene_names = self.adata.var_names.values
-            X_input = self.adata.X
+            self._X_input = self._get_expression_data(self.adata)
             if verbose:
                 print(f"  Using all {len(self._gene_names)} genes", flush=True)
-
-        if hasattr(X_input, 'toarray'):
-            X_input = X_input.toarray()
-        self._X_input = X_input.astype(np.float32)
+                print(f"  Normalization: {self.normalize.upper()}", flush=True)
 
         # Batch labels
         batch_cat = pd.Categorical(self.adata.obs[self.batch_key])
@@ -235,7 +375,7 @@ class Distiller:
         # ============================================================
         if self.reconstruction_loss == 'zinb':
             # Determine latent dimension (use 50 like PCA)
-            self.n_latent = min(50, min(self.adata.n_obs, X_input.shape[1]) - 1)
+            self.n_latent = min(50, min(self.adata.n_obs, self._X_input.shape[1]) - 1)
 
             if verbose:
                 print(f"  Latent dim: {self.n_latent}", flush=True)
@@ -286,7 +426,6 @@ class Distiller:
                 adata=self.adata,
                 batch_key=self.batch_key,
             )
-            self._Z_teacher_full = self._Z_teacher
 
             if verbose:
                 print(f"  Z_teacher shape: {self._Z_teacher.shape}", flush=True)
@@ -297,61 +436,60 @@ class Distiller:
             self._normalize_teacher = False
 
         # ============================================================
-        # MSE/NB approach: PCA → Harmony → Distillation
+        # MSE/NB approach: Dim Reduction → Harmony → Distillation
         # ============================================================
         else:
-            # Compute PCA (standard or weighted)
-            n_comps = min(50, min(self.adata.n_obs, X_input.shape[1]) - 1)
+            # Determine latent dimension
+            n_comps = min(50, min(self.adata.n_obs, self._X_input.shape[1]) - 1)
 
-            if weighted_pca and hasattr(self.teacher, 'covariate_key') and self.teacher.covariate_key is not None:
-                # === Weighted PCA: weight genes by covariate association ===
+            # === Option 1: Pre-trained Covariate-Preserving Encoder ===
+            if self.t_latent_method == 'pretrain' and hasattr(self.teacher, 'covariate_key') and self.teacher.covariate_key is not None:
                 if verbose:
-                    print("  Computing covariate-weighted PCA...", flush=True)
+                    print("  Pre-training covariate-preserving encoder...", flush=True)
+
+                from .nn.distillation import train_covariate_preserving_encoder
 
                 covariate_key = self.teacher.covariate_key
                 covariate_values = self.adata.obs[covariate_key].values
 
-                # Get unique groups (for binary/categorical covariate)
-                unique_groups = np.unique(covariate_values)
-                if len(unique_groups) != 2:
-                    raise ValueError(
-                        f"weighted_pca requires binary covariate, got {len(unique_groups)} groups: {unique_groups}"
-                    )
-
-                # Compute t-statistics for each gene
-                from scipy import stats as sp_stats
-                group1_mask = covariate_values == unique_groups[0]
-                group2_mask = covariate_values == unique_groups[1]
-
-                X_dense = X_input if not hasattr(X_input, 'toarray') else X_input.toarray()
-                t_stats = np.zeros(X_dense.shape[1])
-                for g in range(X_dense.shape[1]):
-                    t, _ = sp_stats.ttest_ind(X_dense[group1_mask, g], X_dense[group2_mask, g])
-                    t_stats[g] = t if not np.isnan(t) else 0
-
-                # Normalize weights to [0, 1]
-                weights = np.abs(t_stats) / (np.abs(t_stats).max() + 1e-8)
+                # Convert covariate to integer labels
+                unique_covs = np.unique(covariate_values)
+                cov_to_idx = {c: i for i, c in enumerate(unique_covs)}
+                covariate_labels = np.array([cov_to_idx[c] for c in covariate_values])
 
                 if verbose:
-                    top_genes = np.argsort(weights)[-5:][::-1]
-                    print(f"    Top 5 weighted genes: {self._gene_names[top_genes].tolist()}", flush=True)
-                    print(f"    Weight range: [{weights.min():.3f}, {weights.max():.3f}]", flush=True)
+                    print(f"    Covariate: {covariate_key} ({len(unique_covs)} classes)", flush=True)
+                    for c in unique_covs:
+                        print(f"      {c}: {(covariate_values == c).sum()} cells", flush=True)
 
-                # Apply weights to expression matrix
-                X_weighted = X_dense * weights
+                # Get dense expression matrix
+                X_dense = self._X_input if not hasattr(self._X_input, 'toarray') else self._X_input.toarray()
 
-                # PCA on weighted data
-                from sklearn.decomposition import PCA
-                pca = PCA(n_components=n_comps)
-                X_pca = pca.fit_transform(X_weighted)
+                # Train covariate-preserving encoder
+                pretrain_model = train_covariate_preserving_encoder(
+                    X=X_dense,
+                    covariate_labels=covariate_labels,
+                    n_latent=n_comps,
+                    n_hidden=256,
+                    epochs=100,
+                    batch_size=512,
+                    lr=1e-3,
+                    lambda_covariate=1.0,
+                    device=self.device,
+                    verbose=verbose,
+                )
 
-                # Store in adata for compatibility
+                # Get latent embeddings
+                with torch.no_grad():
+                    X_tensor = torch.FloatTensor(X_dense).to(self.device)
+                    X_pca = pretrain_model.encode(X_tensor).cpu().numpy()
+
+                # Store for compatibility
                 self.adata.obsm['X_pca'] = X_pca
-                self.adata.uns['pca'] = {'variance_ratio': pca.explained_variance_ratio_}
-                self.adata.varm['PCs'] = pca.components_.T
+                self._pretrain_encoder = pretrain_model
 
                 if verbose:
-                    print(f"    Variance explained: {pca.explained_variance_ratio_.sum()*100:.1f}%", flush=True)
+                    print(f"    Pre-trained encoder latent dim: {X_pca.shape[1]}", flush=True)
 
             elif 'X_pca' not in self.adata.obsm:
                 # === Standard PCA ===
@@ -379,7 +517,6 @@ class Distiller:
                 adata=self.adata,
                 batch_key=self.batch_key,
             )
-            self._Z_teacher_full = self._Z_teacher
 
             # Handle dimension mismatch
             if self._Z_teacher.shape[1] != self.n_latent:
@@ -516,7 +653,7 @@ class Distiller:
         verbose : bool, default=True
             Print progress.
         """
-        from .nn.distillation import train_distillation
+        from .nn.distillation import train_distillation, RidgeDecoder, get_embedding
 
         # Prepare teacher if not already done
         if not self._teacher_prepared:
@@ -547,16 +684,37 @@ class Distiller:
             verbose=verbose,
             early_stopping=early_stopping,
             patience=patience,
-            epoch_offset=self._total_epochs_trained,  # Pass offset for correct epoch numbering
         )
 
         self._total_epochs_trained += max_epochs
         self.is_trained = True
 
+        # Fit Ridge decoder if specified
+        if self.s_method == 'ridge':
+            if verbose:
+                print("\nFitting Ridge decoder...", flush=True)
+
+            # Get student embeddings
+            Z_student = get_embedding(self.module, self._X_input, self.device)
+
+            # Fit Ridge decoder to target space
+            self._ridge_decoder = RidgeDecoder(alpha=1.0)
+            if self.normalize == 'cpm' and self._X_cpm is not None:
+                # Decode to CPM space (for accurate LFC calculation)
+                self._ridge_decoder.fit(Z_student, self._X_cpm)
+                if verbose:
+                    print(f"  Ridge fitted to CPM space: Z({Z_student.shape[1]}) → CPM({self._X_cpm.shape[1]})", flush=True)
+            else:
+                # Decode to log1p space
+                self._ridge_decoder.fit(Z_student, self._X_input)
+                if verbose:
+                    print(f"  Ridge fitted to log1p space: Z({Z_student.shape[1]}) → X({self._X_input.shape[1]})", flush=True)
+
         if verbose:
             print("\n" + "=" * 60, flush=True)
             print(f"Training complete! (Total epochs: {self._total_epochs_trained})", flush=True)
             print(f"  Teacher: {self.teacher.name}", flush=True)
+            print(f"  Decoder: {self.s_method.upper()}", flush=True)
             print(f"  Final loss: {self.history['loss_total'][-1]:.4f}", flush=True)
             print(f"  Distillation: {self.history['loss_distillation'][-1]:.4f}", flush=True)
             if lambda_cosine > 0:
@@ -627,10 +785,41 @@ class Distiller:
         X_corrected : np.ndarray
             Batch-corrected expression. Shape: (n_cells, n_genes) or
             (n_cells, len(gene_list)) if gene_list is specified.
+
+            Note: When using normalize='cpm' and s_method='ridge',
+            the output is in CPM space (not log-transformed).
+            For LFC calculation, use log2(mean_old / mean_young) instead of subtraction.
         """
         if not self.is_trained:
             raise ValueError("Model not trained. Run train() first.")
 
+        # Use Ridge decoder if specified
+        if self.s_method == 'ridge' and self._ridge_decoder is not None:
+            from .nn.distillation import get_embedding
+
+            X = self._X_input
+            if indices is not None:
+                X = X[indices]
+
+            # Get latent embeddings
+            Z = get_embedding(self.module, X, self.device)
+
+            # Decode using Ridge
+            X_recon = self._ridge_decoder.predict(Z)
+
+            # Handle gene_list filtering
+            if gene_list is not None:
+                gene_indices = np.array([
+                    np.where(self._gene_names == g)[0][0]
+                    for g in gene_list if g in self._gene_names
+                ])
+                if len(gene_indices) == 0:
+                    raise ValueError(f"No genes found. Available: {self._gene_names[:5].tolist()}...")
+                X_recon = X_recon[:, gene_indices]
+
+            return X_recon
+
+        # Use MLP decoder (existing behavior)
         from .nn.distillation import get_reconstructed_expression
 
         X = self._X_input
@@ -777,16 +966,17 @@ class Distiller:
 
             sample_labels = obs_to_use[sample_key].values
 
-            # Get X_corrected
-            if self._X_corrected is None:
-                # Compute X_corrected on-the-fly
-                self.module.eval()
-                with torch.no_grad():
-                    X_tensor = torch.from_numpy(self._X_input).float().to(self.device)
-                    Z = self.module(X_tensor)
-                    X_corrected = self.module.decode(Z).cpu().numpy()
-            else:
-                X_corrected = self._X_corrected
+            # Get X_corrected using the appropriate decoder
+            # Use get_normalized_expression() which handles Ridge decoder properly
+            X_corrected = self.get_normalized_expression()
+
+            # If Ridge decoder outputs CPM space, convert to log1p for DE analysis
+            # The pseudobulk DE function expects log1p-transformed expression
+            if self.s_method == 'ridge' and self.normalize == 'cpm' and self._X_cpm is not None:
+                # X_corrected is in CPM space, convert to log1p
+                # Clip negative values to 0 (Ridge can output negative values which are invalid for CPM)
+                X_corrected = np.clip(X_corrected, 0, None)
+                X_corrected = np.log1p(X_corrected)
 
             return differential_expression(
                 X_corrected=X_corrected,
@@ -846,8 +1036,6 @@ class Distiller:
             'celltype_key': self.celltype_key,
             'condition_key': self.condition_key,
             'condition_bins': self.condition_bins,
-            # Training state
-            'total_epochs_trained': self._total_epochs_trained,
         }
         with open(os.path.join(dir_path, 'config.pkl'), 'wb') as f:
             pickle.dump(config, f)
@@ -859,7 +1047,7 @@ class Distiller:
         if self._train_indices is not None:
             np.save(os.path.join(dir_path, 'train_indices.npy'), self._train_indices)
 
-        print(f"Model saved to {dir_path}", flush=True)
+        print(f"Model saved to {dir_path}")
 
     @classmethod
     def load(cls, dir_path: str, adata: Optional[AnnData] = None) -> "Distiller":
@@ -914,7 +1102,7 @@ class Distiller:
             n_layers_encoder=config.get('n_layers_encoder', 2),
             n_layers_decoder=config.get('n_layers_decoder', 2),
             dropout_rate=config.get('dropout_rate', 0.1),
-            reconstruction_loss=config.get('reconstruction_loss', 'mse'),
+            reconstruction_loss=config.get('reconstruction_loss', 'zinb'),
             subsample=config.get('subsample', False),
             n_subsample=config.get('n_subsample'),
             subsample_ratio=config.get('subsample_ratio'),
@@ -927,7 +1115,6 @@ class Distiller:
         # Set n_latent from config
         instance.n_latent = config.get('n_latent', 50)
         instance._gene_names = gene_names
-        instance._total_epochs_trained = config.get('total_epochs_trained', 0)
 
         # Create module with correct dimensions
         from .nn import DistillationMLP
@@ -950,7 +1137,6 @@ class Distiller:
         )
         instance.module.load_state_dict(state_dict)
         instance.is_trained = True
-        instance._teacher_prepared = True
 
         # Load teacher embeddings
         z_teacher_path = os.path.join(dir_path, 'Z_teacher.npy')
@@ -981,10 +1167,8 @@ class Distiller:
                 if hasattr(X_input, 'toarray'):
                     X_input = X_input.toarray()
                 instance._X_input = X_input.astype(np.float32)
-                instance._X_train = instance._X_input
-                instance._Z_train = instance._Z_teacher
 
-        print(f"Model loaded from {dir_path}", flush=True)
+        print(f"Model loaded from {dir_path}")
         return instance
 
     def __repr__(self) -> str:

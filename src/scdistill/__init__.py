@@ -40,6 +40,7 @@ Using Different Teachers (Distiller)
 
 from .model import scDistill
 from .distiller import Distiller
+from .config import DistillerConfig, SubsampleConfig, TrainingConfig
 from .nn import ZINB, zinb_nll
 from . import teachers
 from .subsampling import select_representative_cells
@@ -48,6 +49,9 @@ __version__ = "0.7.0"
 __all__ = [
     "scDistill",
     "Distiller",
+    "DistillerConfig",
+    "SubsampleConfig",
+    "TrainingConfig",
     "teachers",
     "ZINB",
     "zinb_nll",

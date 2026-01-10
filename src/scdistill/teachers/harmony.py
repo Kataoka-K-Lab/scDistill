@@ -13,8 +13,9 @@ like age, treatment dose, etc.
 
 import numpy as np
 import pandas as pd
+import warnings
 from sklearn.cluster import KMeans
-from typing import Optional
+from typing import Optional, List, Union
 import logging
 
 from .base import BaseTeacher
@@ -299,7 +300,11 @@ class HarmonyTeacher(BaseTeacher):
     theta_covariate : float, default=2.0
         Diversity penalty for covariate (clustering only).
     covariate_key : str, optional
-        Key in obs for continuous covariate to protect.
+        Key in obs for covariate to protect (single covariate).
+        Deprecated: use covariate_keys instead.
+    covariate_keys : list of str, optional
+        Keys in obs for covariates to protect (multiple covariates).
+        Takes precedence over covariate_key.
     n_covariate_bins : int, default=6
         Number of bins for discretizing continuous covariate.
     max_iter : int, default=10
@@ -307,7 +312,12 @@ class HarmonyTeacher(BaseTeacher):
 
     Examples
     --------
+    >>> # Single covariate (old API, still supported)
     >>> teacher = HarmonyTeacher(covariate_key='age')
+    >>>
+    >>> # Multiple covariates (new API)
+    >>> teacher = HarmonyTeacher(covariate_keys=['age', 'sex'])
+    >>>
     >>> Z_corrected = teacher.fit_transform(X_pca, batch_labels, adata.obs)
     """
 
@@ -318,13 +328,31 @@ class HarmonyTeacher(BaseTeacher):
         theta: float = 2.0,
         theta_covariate: float = 2.0,
         covariate_key: Optional[str] = None,
+        covariate_keys: Optional[List[str]] = None,
         n_covariate_bins: int = 6,
         max_iter: int = 10,
     ):
-        super().__init__()
+        # Handle covariate_key / covariate_keys compatibility
+        resolved_keys = None
+        if covariate_keys is not None:
+            resolved_keys = covariate_keys
+            if covariate_key is not None:
+                warnings.warn(
+                    "Both covariate_key and covariate_keys provided. "
+                    "Using covariate_keys.",
+                    DeprecationWarning,
+                )
+        elif covariate_key is not None:
+            resolved_keys = [covariate_key]
+
+        super().__init__(covariate_keys=resolved_keys)
+
         self.theta = theta
         self.theta_covariate = theta_covariate
-        self.covariate_key = covariate_key
+        # Keep covariate_key for backward compatibility
+        self.covariate_key = covariate_key if covariate_key else (
+            covariate_keys[0] if covariate_keys else None
+        )
         self.n_covariate_bins = n_covariate_bins
         self.max_iter = max_iter
 
