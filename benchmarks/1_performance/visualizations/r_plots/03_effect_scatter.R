@@ -129,9 +129,8 @@ fig3c <- ggplot(residual_data, aes(x = gt_lfc, y = residual, color = de_status))
   geom_point(alpha = 0.3, size = 0.5) +
   geom_hline(yintercept = 0, linetype = "dashed", color = "black") +
   geom_smooth(method = "loess", se = FALSE, size = 0.8) +
-  facet_wrap(~scenario, nrow = 2) +
+  facet_wrap(~scenario, nrow = 2, scales = "free_y") +
   scale_color_manual(values = de_colors) +
-  coord_cartesian(ylim = c(-2, 2)) +
   labs(
     title = "Prediction Residuals",
     subtitle = "Residual = Predicted - Ground Truth",
