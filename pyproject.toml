@@ -46,6 +46,7 @@ dependencies = [
     "scgen>=2.1.0",
     "scanorama>=1.7.4",
     "pycombat>=0.20",
+    "scarches>=0.6.1",
 ]
 
 [project.optional-dependencies]

@@ -1,43 +1,37 @@
-"""Neural network modules for scDistill."""
+"""Neural network modules for scDistill.
 
-from .zinb import ZINB, zinb_nll, ZINBDecoder, nb_nll, NBDecoder
-from .distillation import (
-    DistillationMLP,
-    train_distillation,
-    pretrain_zinb_autoencoder,
-    get_embedding,
-    get_reconstructed_expression,
-    RidgeDecoder as _LegacyRidgeDecoder,  # Backward compat alias
-    # Backward compatibility
-    HarmonyMLP,
-    train_harmony_distillation,
-)
-from .decoders import (
-    BaseDecoder,
-    RidgeDecoder,
-    MLPDecoder,
-    create_decoder,
+4-Step Architecture:
+- Encoder: X → Z (latent representation)
+- Decoder: Z → X_corrected (batch-corrected expression via NB)
+
+Training Steps:
+- Step 1: Pre-train NB AutoEncoder
+- Step 2: Apply Harmony to Z → Z*
+- Step 3: Encoder Distillation (X → Z*)
+- Step 4: Decoder Training from scratch (Z* → X)
+"""
+
+from .encoder import Encoder
+from .decoder import Decoder
+from .training import (
+    get_device,
+    SparseAwareDataset,
+    nb_nll,
+    train_step1_pretrain,
+    train_step3_encoder,
+    train_step4_decoder,
 )
 
 __all__ = [
-    # Distillation MLP
-    "DistillationMLP",
-    "train_distillation",
-    "pretrain_zinb_autoencoder",
-    "get_embedding",
-    "get_reconstructed_expression",
-    # Decoders
-    "BaseDecoder",
-    "RidgeDecoder",
-    "MLPDecoder",
-    "create_decoder",
-    # ZINB / NB
-    "ZINB",
-    "zinb_nll",
-    "ZINBDecoder",
+    # Core modules
+    "Encoder",
+    "Decoder",
+    # Utilities
+    "get_device",
+    "SparseAwareDataset",
+    # Training functions
     "nb_nll",
-    "NBDecoder",
-    # Backward compatibility
-    "HarmonyMLP",
-    "train_harmony_distillation",
+    "train_step1_pretrain",
+    "train_step3_encoder",
+    "train_step4_decoder",
 ]

@@ -16,6 +16,7 @@ References
 - scVI differential expression guide
 """
 
+import logging
 import torch
 import numpy as np
 import pandas as pd
@@ -23,6 +24,8 @@ from typing import Optional, Literal, Tuple, Dict, Union
 from scipy import stats
 from scipy.stats import ttest_ind, false_discovery_control
 from sklearn.metrics import roc_auc_score, average_precision_score
+
+logger = logging.getLogger(__name__)
 
 
 def differential_expression_pseudobulk(
@@ -122,18 +125,24 @@ def differential_expression_pseudobulk(
     n_samples_g1 = len(samples_group1)
     n_samples_g2 = len(samples_group2)
 
-    print("=" * 70)
-    print("DIFFERENTIAL EXPRESSION ANALYSIS (Sample-level Pseudobulk)")
-    print("=" * 70)
-    print(f"\n  Group 1: {n_samples_g1} samples (min {min_cells_per_sample} cells each)")
-    print(f"  Group 2: {n_samples_g2} samples (min {min_cells_per_sample} cells each)")
+    logger.info("=" * 70)
+    logger.info("DIFFERENTIAL EXPRESSION ANALYSIS (Sample-level Pseudobulk)")
+    logger.info("=" * 70)
+    logger.info(f"  Group 1: {n_samples_g1} samples (min {min_cells_per_sample} cells each)")
+    logger.info(f"  Group 2: {n_samples_g2} samples (min {min_cells_per_sample} cells each)")
 
-    if n_samples_g1 < 3 or n_samples_g2 < 3:
+    min_samples_required = 2
+    if n_samples_g1 < min_samples_required or n_samples_g2 < min_samples_required:
         raise ValueError(
             f"Insufficient samples for DE analysis. "
             f"Group 1: {n_samples_g1}, Group 2: {n_samples_g2}. "
-            f"Need at least 3 samples per group."
+            f"Need at least {min_samples_required} samples per group."
         )
+
+    # Wilcoxon requires at least 3 samples per group; fall back to t-test
+    if (n_samples_g1 < 3 or n_samples_g2 < 3) and method == 'wilcox':
+        logger.warning("  <3 samples per group, falling back to t-test")
+        method = 'ttest'
 
     # Compute pseudobulk for each sample
     # Convert to pseudo-counts and compute mean per sample
@@ -150,11 +159,11 @@ def differential_expression_pseudobulk(
                 pseudobulk.append(pb)
         return np.array(pseudobulk)  # (n_samples, n_genes)
 
-    print(f"\n  Computing pseudobulk per sample...")
+    logger.info("  Computing pseudobulk per sample...")
     pb_group1 = compute_sample_pseudobulk(samples_group1, idx1_mask)
     pb_group2 = compute_sample_pseudobulk(samples_group2, idx2_mask)
 
-    print(f"  Pseudobulk shape: Group1={pb_group1.shape}, Group2={pb_group2.shape}")
+    logger.info(f"  Pseudobulk shape: Group1={pb_group1.shape}, Group2={pb_group2.shape}")
 
     # Compute LFC: log2((mean_group1 + 1) / (mean_group2 + 1))
     # Positive LFC = higher in group1, Negative LFC = higher in group2
@@ -173,7 +182,7 @@ def differential_expression_pseudobulk(
     )
 
     # P-values using selected method
-    print(f"\n  Computing p-values (method={method})...")
+    logger.info(f"  Computing p-values (method={method})...")
     pvals = np.zeros(n_genes)
 
     if method == 'wilcox':
@@ -232,7 +241,7 @@ def differential_expression_pseudobulk(
                 "Install with: pip install pydeseq2"
             )
         except Exception as e:
-            print(f"  Warning: DESeq2 failed ({e}), falling back to wilcox")
+            logger.warning(f"  DESeq2 failed ({e}), falling back to wilcox")
             method = 'wilcox'
             for g in range(n_genes):
                 try:
@@ -265,9 +274,9 @@ def differential_expression_pseudobulk(
         if null_mask.sum() > 10:
             lfc_offset = np.median(lfc[null_mask])
             lfc = lfc - lfc_offset
-            print(f"\n  ✓ LFC centering applied: offset = {lfc_offset:.4f}")
+            logger.info(f"  LFC centering applied: offset = {lfc_offset:.4f}")
         else:
-            print(f"\n  ⚠ LFC centering skipped: too few null genes ({null_mask.sum()})")
+            logger.warning(f"  LFC centering skipped: too few null genes ({null_mask.sum()})")
 
     # Determine LFC threshold
     if lfc_threshold == 'auto':
@@ -277,10 +286,10 @@ def differential_expression_pseudobulk(
             auto_threshold = np.percentile(np.abs(lfc[null_mask]), 95)
             # Ensure minimum threshold of 0.1
             lfc_threshold_used = max(auto_threshold, 0.1)
-            print(f"  ✓ Auto LFC threshold: {lfc_threshold_used:.4f} (95th percentile of null genes)")
+            logger.info(f"  Auto LFC threshold: {lfc_threshold_used:.4f} (95th percentile of null genes)")
         else:
             lfc_threshold_used = 0.25  # Default fallback
-            print(f"  ⚠ Auto threshold fallback: {lfc_threshold_used} (too few null genes)")
+            logger.warning(f"  Auto threshold fallback: {lfc_threshold_used} (too few null genes)")
     else:
         lfc_threshold_used = lfc_threshold
 
@@ -313,15 +322,15 @@ def differential_expression_pseudobulk(
     n_down = ((lfc < -lfc_threshold_used) & (fdr < fdr_threshold)).sum()
     n_sig_fdr = (fdr < fdr_threshold).sum()
 
-    print(f"\n  ✓ Mean |LFC|: {np.mean(np.abs(lfc)):.4f}")
-    print(f"  ✓ FDR < {fdr_threshold}: {n_sig_fdr} genes")
-    print(f"  ✓ DE genes (|LFC| > {lfc_threshold_used:.4f}, FDR < {fdr_threshold}): {n_de}")
-    print(f"    - UP (Group2 > Group1): {n_up}")
-    print(f"    - DOWN (Group2 < Group1): {n_down}")
+    logger.info(f"  Mean |LFC|: {np.mean(np.abs(lfc)):.4f}")
+    logger.info(f"  FDR < {fdr_threshold}: {n_sig_fdr} genes")
+    logger.info(f"  DE genes (|LFC| > {lfc_threshold_used:.4f}, FDR < {fdr_threshold}): {n_de}")
+    logger.info(f"    - UP (Group2 > Group1): {n_up}")
+    logger.info(f"    - DOWN (Group2 < Group1): {n_down}")
 
-    print("\n" + "=" * 70)
-    print(f"SUMMARY: {n_de} DE genes detected ({n_up} up, {n_down} down)")
-    print("=" * 70)
+    logger.info("=" * 70)
+    logger.info(f"SUMMARY: {n_de} DE genes detected ({n_up} up, {n_down} down)")
+    logger.info("=" * 70)
 
     return results_df
 
@@ -386,30 +395,30 @@ def differential_expression_bayesian(
         UserWarning
     )
 
-    print("=" * 70)
-    print("DIFFERENTIAL EXPRESSION ANALYSIS (Bayesian)")
-    print("WARNING: Not recommended - use pseudobulk method instead")
-    print("=" * 70)
+    logger.info("=" * 70)
+    logger.info("DIFFERENTIAL EXPRESSION ANALYSIS (Bayesian)")
+    logger.warning("Not recommended - use pseudobulk method instead")
+    logger.info("=" * 70)
 
     # Sample expression
-    print(f"\n[1/4] Sampling expression posterior (n_samples={n_samples})...")
+    logger.info(f"[1/4] Sampling expression posterior (n_samples={n_samples})...")
     samples_A = sample_expression_posterior(model, X, idx1, n_samples, device)
     samples_B = sample_expression_posterior(model, X, idx2, n_samples, device)
 
     # Aggregate across cells
-    print(f"\n[2/4] Aggregating across cells...")
+    logger.info("[2/4] Aggregating across cells...")
     pop_A = np.mean(samples_A, axis=1)  # (n_samples, n_genes)
     pop_B = np.mean(samples_B, axis=1)
 
     # Compute LFC
-    print(f"\n[3/4] Computing log fold-change...")
+    logger.info("[3/4] Computing log fold-change...")
     eps = 1e-8
     lfc_samples = np.log2(np.maximum(pop_B, eps) + eps) - np.log2(np.maximum(pop_A, eps) + eps)
     lfc_mean = np.mean(lfc_samples, axis=0)
     lfc_std = np.std(lfc_samples, axis=0)
 
     # Compute p(DE)
-    print(f"\n[4/4] Computing posterior probability...")
+    logger.info("[4/4] Computing posterior probability...")
     if delta is None:
         delta = 0.1
     p_de = np.mean(np.abs(lfc_samples) > delta, axis=0)
@@ -443,7 +452,7 @@ def differential_expression_bayesian(
 
     results_df = results_df.sort_values('p_de', ascending=False).reset_index(drop=True)
 
-    print(f"\n  Detected DE genes: {is_de.sum()}")
+    logger.info(f"  Detected DE genes: {is_de.sum()}")
     return results_df
 
 
@@ -457,12 +466,12 @@ def differential_expression(
     idx2: Optional[np.ndarray] = None,
     sample_labels: Optional[np.ndarray] = None,
     gene_names: Optional[np.ndarray] = None,
-    how: Literal['pseudobulk', 'bayesian'] = 'pseudobulk',
+    how: Literal['pseudobulk', 'bayesian'] = 'bayesian',
     # Pseudobulk-specific params
-    min_cells_per_sample: int = 5,
-    lfc_threshold: float = 0.1,
-    fdr_threshold: float = 0.05,
-    method: Literal['wilcox', 'ttest', 'deseq2'] = 'wilcox',
+    # min_cells_per_sample: int = 5,
+    # lfc_threshold: float = 0.1,
+    # fdr_threshold: float = 0.05,
+    # method: Literal['wilcox', 'ttest', 'deseq2'] = 'wilcox',
     # Bayesian-specific params (legacy)
     model=None,
     X: Optional[np.ndarray] = None,
@@ -519,42 +528,42 @@ def differential_expression(
     if idx1 is None or idx2 is None:
         raise ValueError("idx1 and idx2 must be provided")
 
-    if how == 'pseudobulk':
-        if X_corrected is None:
-            raise ValueError("X_corrected is required for pseudobulk method")
-        if sample_labels is None:
-            raise ValueError(
-                "sample_labels is required for pseudobulk method. "
-                "Provide the sample/donor ID for each cell to enable "
-                "proper sample-level statistical testing."
-            )
-        return differential_expression_pseudobulk(
-            X_corrected=X_corrected,
-            idx1=idx1,
-            idx2=idx2,
-            sample_labels=sample_labels,
-            gene_names=gene_names,
-            min_cells_per_sample=min_cells_per_sample,
-            lfc_threshold=lfc_threshold,
-            fdr_threshold=fdr_threshold,
-            method=method,
-        )
+    # if how == 'pseudobulk':
+    #     if X_corrected is None:
+    #         raise ValueError("X_corrected is required for pseudobulk method")
+    #     if sample_labels is None:
+    #         raise ValueError(
+    #             "sample_labels is required for pseudobulk method. "
+    #             "Provide the sample/donor ID for each cell to enable "
+    #             "proper sample-level statistical testing."
+    #         )
+    #     return differential_expression_pseudobulk(
+    #         X_corrected=X_corrected,
+    #         idx1=idx1,
+    #         idx2=idx2,
+    #         sample_labels=sample_labels,
+    #         gene_names=gene_names,
+    #         min_cells_per_sample=min_cells_per_sample,
+    #         lfc_threshold=lfc_threshold,
+    #         fdr_threshold=fdr_threshold,
+    #         method=method,
+    #     )
 
-    elif how == 'bayesian':
-        if model is None or X is None:
-            raise ValueError("model and X are required for bayesian method")
-        return differential_expression_bayesian(
-            model=model,
-            X=X,
-            idx1=idx1,
-            idx2=idx2,
-            mode=mode,
-            delta=delta,
-            fdr_target=fdr_target,
-            n_samples=n_samples,
-            device=device,
-            gene_names=gene_names,
-        )
+    # elif how == 'bayesian':
+    if model is None or X is None:
+        raise ValueError("model and X are required for bayesian method")
+    return differential_expression_bayesian(
+        model=model,
+        X=X,
+        idx1=idx1,
+        idx2=idx2,
+        mode=mode,
+        delta=delta,
+        fdr_target=fdr_target,
+        n_samples=n_samples,
+        device=device,
+        gene_names=gene_names,
+    )
 
-    else:
-        raise ValueError(f"Unknown method: {how}. Use 'pseudobulk' or 'bayesian'")
+    # else:
+    #     raise ValueError(f"Unknown method: {how}. Use 'pseudobulk' or 'bayesian'")

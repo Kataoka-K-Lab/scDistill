@@ -1,14 +1,12 @@
-"""Harmony teacher with covariate protection.
+"""Harmony teacher with optional covariate protection.
 
 This module provides HarmonyTeacher, a batch correction teacher that uses
-the Harmony algorithm with optional covariate protection.
+the Harmony algorithm. By default, it uses the standard harmonypy library.
 
-The key insight is:
+For covariate protection (preserving biological covariates like age, treatment),
+a custom implementation is available that:
 - Clustering step uses all variables (batch + covariate)
 - Correction step (moe_correct_ridge) uses only batch → covariate is protected
-
-This allows removing batch effects while preserving biological covariates
-like age, treatment dose, etc.
 """
 
 import numpy as np
@@ -20,7 +18,7 @@ import logging
 
 from .base import BaseTeacher
 
-logger = logging.getLogger('harmony_teacher')
+logger = logging.getLogger(__name__)
 
 
 class HarmonyWithProtection:
@@ -97,7 +95,7 @@ class HarmonyWithProtection:
 
     def _log(self, msg: str):
         if self.verbose:
-            print(msg)
+            logger.info(msg)
 
     def fit_transform(
         self,
@@ -290,18 +288,19 @@ class HarmonyWithProtection:
 class HarmonyTeacher(BaseTeacher):
     """Harmony batch correction with optional covariate protection.
 
-    Uses HarmonyWithProtection to correct batch effects while preserving
-    the effects of specified covariates (e.g., age, treatment).
+    By default, uses the standard harmonypy library for batch correction.
+    When covariate_key is specified, uses a custom implementation that
+    preserves the effects of specified covariates (e.g., age, treatment).
 
     Parameters
     ----------
     theta : float, default=2.0
         Diversity penalty for batch correction.
     theta_covariate : float, default=2.0
-        Diversity penalty for covariate (clustering only).
+        Diversity penalty for covariate (clustering only, used with covariate protection).
     covariate_key : str, optional
         Key in obs for covariate to protect (single covariate).
-        Deprecated: use covariate_keys instead.
+        When specified, uses custom HarmonyWithProtection implementation.
     covariate_keys : list of str, optional
         Keys in obs for covariates to protect (multiple covariates).
         Takes precedence over covariate_key.
@@ -312,11 +311,11 @@ class HarmonyTeacher(BaseTeacher):
 
     Examples
     --------
-    >>> # Single covariate (old API, still supported)
-    >>> teacher = HarmonyTeacher(covariate_key='age')
+    >>> # Standard Harmony (default, uses harmonypy)
+    >>> teacher = HarmonyTeacher()
     >>>
-    >>> # Multiple covariates (new API)
-    >>> teacher = HarmonyTeacher(covariate_keys=['age', 'sex'])
+    >>> # With covariate protection (uses custom implementation)
+    >>> teacher = HarmonyTeacher(covariate_key='age')
     >>>
     >>> Z_corrected = teacher.fit_transform(X_pca, batch_labels, adata.obs)
     """
@@ -390,23 +389,76 @@ class HarmonyTeacher(BaseTeacher):
         Z_corrected : np.ndarray
             Harmony-corrected embeddings (n_cells, n_pcs).
         """
-        # adata and batch_key not needed for Harmony (uses X_pca and batch_labels directly)
-        # Get covariate values if specified
-        covariate_values = None
-        if self.covariate_key is not None:
-            if obs is None:
-                raise ValueError(f"obs required when covariate_key='{self.covariate_key}'")
-            if self.covariate_key not in obs.columns:
-                raise ValueError(f"covariate_key '{self.covariate_key}' not in obs")
-            covariate_values = obs[self.covariate_key].values
+        # Check if covariate protection is requested
+        use_covariate_protection = self.covariate_key is not None
+
+        if use_covariate_protection:
+            # Use custom HarmonyWithProtection for covariate preservation
+            return self._fit_transform_with_protection(
+                X_pca, batch_labels, obs, verbose
+            )
+        else:
+            # Use standard harmonypy (default)
+            return self._fit_transform_standard(
+                X_pca, batch_labels, obs, verbose
+            )
+
+    def _fit_transform_standard(
+        self,
+        X_pca: np.ndarray,
+        batch_labels: np.ndarray,
+        obs: Optional[pd.DataFrame],
+        verbose: bool,
+    ) -> np.ndarray:
+        """Apply standard harmonypy batch correction."""
+        import harmonypy
 
         if verbose:
-            print(f"{self.name}: theta={self.theta}", end="")
-            if self.covariate_key:
-                print(f", covariate={self.covariate_key}", end="")
-            print()
+            logger.info(f"{self.name}: Using standard harmonypy (theta={self.theta})")
 
-        # Create Harmony instance
+        # Ensure X_pca is (N, d)
+        if X_pca.shape[0] < X_pca.shape[1]:
+            X_pca = X_pca.T
+
+        # Create DataFrame for batch labels
+        meta_data = pd.DataFrame({'batch': batch_labels})
+
+        # Run standard harmonypy
+        harmony_out = harmonypy.run_harmony(
+            X_pca,
+            meta_data,
+            'batch',
+            theta=self.theta,
+            max_iter_harmony=self.max_iter,
+            verbose=verbose,
+        )
+
+        # Get corrected embedding (harmonypy returns Z_corr as (d, N))
+        Z_corr = harmony_out.Z_corr.T  # Convert to (N, d)
+
+        self.Z_corrected = Z_corr
+        self._is_fitted = True
+        return self.Z_corrected
+
+    def _fit_transform_with_protection(
+        self,
+        X_pca: np.ndarray,
+        batch_labels: np.ndarray,
+        obs: Optional[pd.DataFrame],
+        verbose: bool,
+    ) -> np.ndarray:
+        """Apply Harmony with covariate protection (custom implementation)."""
+        # Get covariate values
+        if obs is None:
+            raise ValueError(f"obs required when covariate_key='{self.covariate_key}'")
+        if self.covariate_key not in obs.columns:
+            raise ValueError(f"covariate_key '{self.covariate_key}' not in obs")
+        covariate_values = obs[self.covariate_key].values
+
+        if verbose:
+            logger.info(f"{self.name}: Using covariate protection (theta={self.theta}, covariate={self.covariate_key})")
+
+        # Create Harmony instance with protection
         harmony = HarmonyWithProtection(
             n_clusters=100,
             theta_batch=self.theta,
@@ -415,21 +467,13 @@ class HarmonyTeacher(BaseTeacher):
             verbose=verbose
         )
 
-        # Run Harmony
-        if covariate_values is not None:
-            Z_corr = harmony.fit_transform(
-                X_pca,
-                batch_labels,
-                covariate_values,
-                n_covariate_bins=self.n_covariate_bins
-            )
-        else:
-            Z_corr = harmony.fit_transform(
-                X_pca,
-                batch_labels,
-                covariate_values=np.zeros(len(batch_labels)),
-                n_covariate_bins=1
-            )
+        # Run Harmony with covariate protection
+        Z_corr = harmony.fit_transform(
+            X_pca,
+            batch_labels,
+            covariate_values,
+            n_covariate_bins=self.n_covariate_bins
+        )
 
         # Output as (N, d)
         if Z_corr.shape[0] < Z_corr.shape[1]:
