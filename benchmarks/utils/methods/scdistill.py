@@ -188,8 +188,8 @@ class scDistillWrapper(BatchCorrectionWrapper):
 
     @property
     def de_method(self) -> str:
-        """DE method type: 'scdistill_bayesian' uses Bayesian DE with MC Dropout."""
-        return "scdistill_bayesian"
+        """DE method type: 'scdistill_pseudobulk' uses Distiller.differential_expression."""
+        return "scdistill_pseudobulk"
 
     @property
     def needs_raw_counts(self) -> bool:

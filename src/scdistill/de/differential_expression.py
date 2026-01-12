@@ -1,30 +1,32 @@
 """Differential Expression Analysis.
 
-This module provides two DE analysis methods:
+This module provides DE analysis methods that work with trained scDistill models:
 
 1. **pseudobulk** (default): Sample-level pseudobulk DE analysis with proper
-   statistical testing. Groups cells by sample (biological replicate) and
-   performs statistical tests at sample level. Recommended for most use cases.
+   statistical testing. Uses corrected expression from the decoder.
 
-2. **bayesian**: Bayesian DE detection using MC Dropout.
-   Not recommended due to inflated significance with large cell numbers.
+2. **bayesian**: Bayesian DE detection using MC Dropout on the encoder/decoder.
+   Provides uncertainty quantification through posterior sampling.
 
 Example
 -------
->>> # Using pseudobulk (default, recommended)
+>>> # Using Distiller's wrapper (recommended)
 >>> de_results = model.differential_expression(
 ...     groupby="condition",
 ...     group1="treated",
 ...     group2="control",
 ...     sample_key="patient_id",
+...     method="pseudobulk",
 ... )
 
->>> # With custom pseudobulk config
->>> from scdistill.de import PseudobulkConfig
->>> de_results = model.differential_expression(
-...     groupby="condition",
-...     sample_key="patient_id",
-...     how=PseudobulkConfig(method='deseq2', min_cells_per_sample=20),
+>>> # With config objects
+>>> from scdistill.de import differential_expression, PseudobulkConfig
+>>> de_results = differential_expression(
+...     idx1=treated_idx, idx2=control_idx,
+...     gene_names=gene_names,
+...     encoder=model.encoder, decoder=model.decoder,
+...     X_input=X_input, sample_labels=sample_labels,
+...     how=PseudobulkConfig(method='deseq2'),
 ... )
 
 References
@@ -34,13 +36,16 @@ References
 """
 
 import logging
-import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional, Literal, Union
 
 import numpy as np
 import pandas as pd
+import torch
+import torch.nn as nn
 from scipy.stats import ttest_ind, false_discovery_control, ranksums
+
+from ..nn.inference import get_corrected_expression as _get_corrected_expression
 
 logger = logging.getLogger(__name__)
 
@@ -55,44 +60,45 @@ class PseudobulkConfig:
 
     Parameters
     ----------
-    method : str, default='wilcox'
+    method : str, default='deseq2'
         Statistical test method:
+        - 'deseq2': DESeq2-style negative binomial test (recommended, requires pydeseq2)
         - 'wilcox': Wilcoxon rank-sum test (robust, non-parametric)
         - 'ttest': Student's t-test (parametric)
-        - 'deseq2': DESeq2-style negative binomial test (requires pydeseq2)
     min_cells_per_sample : int, default=10
         Minimum cells required per sample to include in analysis.
     center_lfc : bool, default=False
         If True, center LFC values by subtracting the median LFC
         of non-significant genes.
     """
-    method: Literal['wilcox', 'ttest', 'deseq2'] = 'wilcox'
+    method: Literal['deseq2', 'wilcox', 'ttest'] = 'deseq2'
     min_cells_per_sample: int = 10
     center_lfc: bool = False
 
 
 @dataclass
 class BayesianConfig:
-    """Configuration for Bayesian DE analysis (legacy, not recommended).
+    """Configuration for Bayesian DE analysis using MC Dropout.
 
     Parameters
     ----------
     n_samples : int, default=100
-        Number of MC Dropout samples.
+        Number of MC Dropout samples for posterior estimation.
     delta : float, optional
         LFC threshold for DE probability calculation.
-        If None, auto-estimated.
+        If None, auto-estimated using GMM.
     use_data_variance : bool, default=True
-        If True, incorporate cell-level variance into uncertainty.
-
-    Warning
-    -------
-    Bayesian DE is not recommended for single-cell data due to
-    inflated significance with large cell numbers.
+        If True, incorporate cell-level variance into LFC uncertainty.
+    batch_size : int, default=512
+        Batch size for processing cells through the model.
+    target_batch : int, default=0
+        Target batch index for batch correction during DE.
     """
     n_samples: int = 100
     delta: Optional[float] = None
     use_data_variance: bool = True
+    batch_size: int = 512
+    target_batch: int = 0
 
 
 # =============================================================================
@@ -100,117 +106,104 @@ class BayesianConfig:
 # =============================================================================
 
 def differential_expression(
-    X_corrected: np.ndarray,
     idx1: np.ndarray,
     idx2: np.ndarray,
     gene_names: np.ndarray,
+    encoder: nn.Module,
+    decoder: nn.Module,
+    X_input: np.ndarray,
     sample_labels: Optional[np.ndarray] = None,
     how: Optional[Union[PseudobulkConfig, BayesianConfig]] = None,
     fdr_threshold: float = 0.05,
-    lfc_threshold: Union[float, Literal['auto']] = 'auto',
+    device: str = 'cpu',
+    use_batch_conditioning: bool = True,
+    target_batch: int = 0,
 ) -> pd.DataFrame:
-    """Perform differential expression analysis.
+    """Perform differential expression analysis using trained model.
 
     Parameters
     ----------
-    X_corrected : np.ndarray
-        Batch-corrected expression matrix (n_cells, n_genes).
-        Should be in log scale (e.g., log2(CPM+1) or log1p).
     idx1 : np.ndarray
-        Boolean mask or indices for group 1 cells (reference group).
+        Cell indices for treatment/case group (numerator in fold change).
     idx2 : np.ndarray
-        Boolean mask or indices for group 2 cells (comparison group).
+        Cell indices for control/reference group (denominator in fold change).
     gene_names : np.ndarray
         Gene names array (n_genes,).
+    encoder : nn.Module
+        Trained encoder model.
+    decoder : nn.Module
+        Trained decoder model.
+    X_input : np.ndarray
+        Normalized expression matrix for encoder input (n_cells, n_genes).
     sample_labels : np.ndarray, optional
         Sample ID for each cell (n_cells,). Required for pseudobulk method.
-        Used to group cells into biological replicates.
     how : PseudobulkConfig or BayesianConfig, optional
         DE method configuration. If None, uses PseudobulkConfig() (default).
-        - PseudobulkConfig: Sample-level pseudobulk analysis (recommended)
-        - BayesianConfig: MC Dropout-based Bayesian analysis (legacy)
     fdr_threshold : float, default=0.05
         FDR threshold for calling DE genes.
-    lfc_threshold : float or 'auto', default='auto'
-        Minimum |LFC| to consider as DE.
-        - 'auto': Dynamically determine based on null gene distribution
-        - float: Fixed threshold value
+    device : str, default='cpu'
+        Device for model inference.
+    use_batch_conditioning : bool, default=True
+        Whether decoder uses batch conditioning. Should match decoder's setting.
+    target_batch : int, default=0
+        Target batch index for batch correction.
 
     Returns
     -------
     results : pd.DataFrame
-        DE results sorted by |LFC| descending. Columns:
-        - gene: Gene name
-        - lfc: Log2 fold-change (group1 / group2)
-        - lfc_std: Standard deviation of LFC
-        - pval: P-value (pseudobulk) or proba_de (bayesian)
-        - fdr: FDR-corrected p-value
-        - is_de: Boolean DE call
-        - direction: 'up' (group1 > group2) or 'down' (group1 < group2)
+        DE results. Columns depend on method:
+
+        Pseudobulk: gene, lfc, lfc_std, pval, fdr, is_de, direction
+        Bayesian: gene, lfc_mean, lfc_std, lfc_median, lfc_ci_low, lfc_ci_high,
+                  proba_de, is_de, delta, scale1, scale2, direction
 
     Notes
     -----
     LFC Convention:
-        LFC = log2(group1 / group2)
-        - Positive LFC: higher in group1
-        - Negative LFC: higher in group2 (lower in group1)
-
-    Examples
-    --------
-    >>> # Default pseudobulk analysis
-    >>> results = differential_expression(
-    ...     X_corrected=X,
-    ...     idx1=healthy_mask,
-    ...     idx2=disease_mask,
-    ...     gene_names=genes,
-    ...     sample_labels=samples,
-    ... )
-
-    >>> # Custom pseudobulk with DESeq2
-    >>> results = differential_expression(
-    ...     X_corrected=X,
-    ...     idx1=healthy_mask,
-    ...     idx2=disease_mask,
-    ...     gene_names=genes,
-    ...     sample_labels=samples,
-    ...     how=PseudobulkConfig(method='deseq2'),
-    ... )
+        LFC = log2(idx1 / idx2) = log2(treatment / control)
+        - Positive LFC: higher in treatment (idx1)
+        - Negative LFC: lower in treatment (idx2)
     """
     # Default to pseudobulk
     if how is None:
         how = PseudobulkConfig()
 
-    # Dispatch to appropriate method
+    # Override target_batch from config if using BayesianConfig
+    if isinstance(how, BayesianConfig):
+        target_batch = how.target_batch
+
     if isinstance(how, PseudobulkConfig):
         if sample_labels is None:
             raise ValueError(
-                "sample_labels is required for pseudobulk DE analysis. "
+                "sample_labels is required for pseudobulk DE. "
                 "Provide the sample/donor ID for each cell."
             )
         return _differential_expression_pseudobulk(
-            X_corrected=X_corrected,
             idx1=idx1,
             idx2=idx2,
-            sample_labels=sample_labels,
             gene_names=gene_names,
+            encoder=encoder,
+            decoder=decoder,
+            X_input=X_input,
+            sample_labels=sample_labels,
             fdr_threshold=fdr_threshold,
-            lfc_threshold=lfc_threshold,
+            device=device,
+            use_batch_conditioning=use_batch_conditioning,
+            target_batch=target_batch,
             config=how,
         )
 
     elif isinstance(how, BayesianConfig):
-        warnings.warn(
-            "BayesianConfig is not recommended for single-cell DE due to "
-            "inflated significance with large N. Use PseudobulkConfig instead.",
-            UserWarning
-        )
         return _differential_expression_bayesian(
-            X_corrected=X_corrected,
             idx1=idx1,
             idx2=idx2,
             gene_names=gene_names,
+            encoder=encoder,
+            decoder=decoder,
+            X_input=X_input,
             fdr_threshold=fdr_threshold,
-            lfc_threshold=lfc_threshold,
+            device=device,
+            use_batch_conditioning=use_batch_conditioning,
             config=how,
         )
 
@@ -222,33 +215,51 @@ def differential_expression(
 
 
 # =============================================================================
-# Internal Implementation: Pseudobulk
+# Internal: Pseudobulk DE
 # =============================================================================
 
 def _differential_expression_pseudobulk(
-    X_corrected: np.ndarray,
     idx1: np.ndarray,
     idx2: np.ndarray,
-    sample_labels: np.ndarray,
     gene_names: np.ndarray,
+    encoder: nn.Module,
+    decoder: nn.Module,
+    X_input: np.ndarray,
+    sample_labels: np.ndarray,
     fdr_threshold: float,
-    lfc_threshold: Union[float, Literal['auto']],
+    device: str,
+    use_batch_conditioning: bool,
+    target_batch: int,
     config: PseudobulkConfig,
 ) -> pd.DataFrame:
-    """Internal: Sample-level pseudobulk DE analysis."""
-    n_genes = X_corrected.shape[1]
+    """Pseudobulk DE using corrected expression from decoder."""
+    logger.info("=" * 70)
+    logger.info("DIFFERENTIAL EXPRESSION (Pseudobulk)")
+    logger.info("=" * 70)
+
+    # Get corrected expression from decoder (log2(CPM+1) scale)
+    logger.info("  Computing corrected expression from decoder...")
+    X_corrected = _get_corrected_expression(
+        encoder=encoder,
+        decoder=decoder,
+        X_input=X_input,
+        use_batch_conditioning=use_batch_conditioning,
+        target_batch=target_batch,
+        device=device,
+    )
 
     # Convert to boolean masks if needed
+    n_cells = len(sample_labels)
     if idx1.dtype != bool:
-        mask1 = np.zeros(len(sample_labels), dtype=bool)
+        mask1 = np.zeros(n_cells, dtype=bool)
         mask1[idx1] = True
         idx1 = mask1
     if idx2.dtype != bool:
-        mask2 = np.zeros(len(sample_labels), dtype=bool)
+        mask2 = np.zeros(n_cells, dtype=bool)
         mask2[idx2] = True
         idx2 = mask2
 
-    # Find samples with enough cells in each group
+    # Find samples with enough cells
     unique_samples = np.unique(sample_labels)
     samples_group1 = []
     samples_group2 = []
@@ -266,9 +277,6 @@ def _differential_expression_pseudobulk(
     n_samples_g1 = len(samples_group1)
     n_samples_g2 = len(samples_group2)
 
-    logger.info("=" * 70)
-    logger.info("DIFFERENTIAL EXPRESSION (Pseudobulk)")
-    logger.info("=" * 70)
     logger.info(f"  Group 1: {n_samples_g1} samples (min {config.min_cells_per_sample} cells)")
     logger.info(f"  Group 2: {n_samples_g2} samples (min {config.min_cells_per_sample} cells)")
 
@@ -278,19 +286,19 @@ def _differential_expression_pseudobulk(
             f"Need at least 2 samples per group."
         )
 
-    # Fall back to t-test if too few samples for Wilcoxon
+    # Fall back to t-test if too few samples
     method = config.method
     if (n_samples_g1 < 3 or n_samples_g2 < 3) and method == 'wilcox':
         logger.warning("  <3 samples per group, falling back to t-test")
         method = 'ttest'
 
-    # Compute pseudobulk per sample
+    # Compute pseudobulk
     def compute_pseudobulk(samples, group_mask):
         pseudobulk = []
         for sample in samples:
             mask = (sample_labels == sample) & group_mask
             if mask.sum() > 0:
-                counts = np.expm1(X_corrected[mask])  # Convert from log1p
+                counts = np.power(2, X_corrected[mask]) - 1
                 pseudobulk.append(counts.mean(axis=0))
         return np.array(pseudobulk)
 
@@ -298,7 +306,7 @@ def _differential_expression_pseudobulk(
     pb_g1 = compute_pseudobulk(samples_group1, idx1)
     pb_g2 = compute_pseudobulk(samples_group2, idx2)
 
-    # Compute LFC: log2(group1 / group2)
+    # Compute LFC
     eps = 1.0
     mean_g1 = pb_g1.mean(axis=0)
     mean_g2 = pb_g2.mean(axis=0)
@@ -313,6 +321,7 @@ def _differential_expression_pseudobulk(
     )
 
     # P-values
+    n_genes = X_corrected.shape[1]
     logger.info(f"  Computing p-values (method={method})...")
     pvals = np.ones(n_genes)
 
@@ -333,7 +342,6 @@ def _differential_expression_pseudobulk(
     elif method == 'deseq2':
         pvals, lfc = _run_deseq2(pb_g1, pb_g2, gene_names, n_samples_g1, n_samples_g2)
 
-    # Handle NaN
     pvals = np.nan_to_num(pvals, nan=1.0)
 
     # FDR correction
@@ -346,25 +354,15 @@ def _differential_expression_pseudobulk(
     if config.center_lfc:
         null_mask = fdr >= 0.5
         if null_mask.sum() > 10:
-            offset = np.median(lfc[null_mask])
-            lfc = lfc - offset
-            logger.info(f"  LFC centering: offset = {offset:.4f}")
+            valid_null = null_mask & ~np.isnan(lfc)
+            if valid_null.sum() > 10:
+                offset = np.nanmedian(lfc[null_mask])
+                lfc = lfc - offset
+                logger.info(f"  LFC centering: offset = {offset:.4f}")
 
-    # Determine LFC threshold
-    if lfc_threshold == 'auto':
-        null_mask = fdr >= 0.5
-        if null_mask.sum() > 10:
-            lfc_threshold_used = max(np.percentile(np.abs(lfc[null_mask]), 95), 0.1)
-            logger.info(f"  Auto LFC threshold: {lfc_threshold_used:.4f}")
-        else:
-            lfc_threshold_used = 0.25
-    else:
-        lfc_threshold_used = lfc_threshold
+    # DE calling (FDR only)
+    is_de = fdr < fdr_threshold
 
-    # DE calling
-    is_de = (np.abs(lfc) > lfc_threshold_used) & (fdr < fdr_threshold)
-
-    # Results DataFrame
     results = pd.DataFrame({
         'gene': gene_names,
         'lfc': lfc,
@@ -377,11 +375,11 @@ def _differential_expression_pseudobulk(
 
     results = results.sort_values('fdr').reset_index(drop=True)
 
-    # Summary
     n_de = is_de.sum()
-    n_up = ((lfc > lfc_threshold_used) & (fdr < fdr_threshold)).sum()
-    n_down = ((lfc < -lfc_threshold_used) & (fdr < fdr_threshold)).sum()
+    n_up = (is_de & (lfc > 0)).sum()
+    n_down = (is_de & (lfc < 0)).sum()
 
+    logger.info(f"  Threshold: FDR < {fdr_threshold}")
     logger.info(f"  DE genes: {n_de} ({n_up} up, {n_down} down)")
     logger.info("=" * 70)
 
@@ -429,114 +427,235 @@ def _bh_correction(pvals):
 
 
 # =============================================================================
-# Internal Implementation: Bayesian (Legacy)
+# Internal: Bayesian MC Dropout DE
 # =============================================================================
 
 def _differential_expression_bayesian(
-    X_corrected: np.ndarray,
     idx1: np.ndarray,
     idx2: np.ndarray,
     gene_names: np.ndarray,
+    encoder: nn.Module,
+    decoder: nn.Module,
+    X_input: np.ndarray,
     fdr_threshold: float,
-    lfc_threshold: Union[float, Literal['auto']],
+    device: str,
+    use_batch_conditioning: bool,
     config: BayesianConfig,
 ) -> pd.DataFrame:
-    """Internal: Bayesian DE using cell-level variance (legacy).
+    """Bayesian DE using MC Dropout."""
+    import scipy.sparse as sp
 
-    Note: This is a simplified version that doesn't use MC Dropout.
-    For full MC Dropout, use the Distiller.differential_expression() method.
-    """
     logger.info("=" * 70)
-    logger.info("DIFFERENTIAL EXPRESSION (Bayesian - Cell-level)")
-    logger.warning("Not recommended - use pseudobulk for proper statistics")
+    logger.info("DIFFERENTIAL EXPRESSION (Bayesian MC Dropout)")
     logger.info("=" * 70)
+    logger.info(f"  Group 1: {len(idx1)} cells")
+    logger.info(f"  Group 2: {len(idx2)} cells")
+    logger.info(f"  MC samples: {config.n_samples}")
 
-    n_genes = X_corrected.shape[1]
+    n_mc_samples = config.n_samples
+    mc_batch_size = config.batch_size
+    target_batch = config.target_batch
 
-    # Convert to boolean masks if needed
-    if idx1.dtype != bool:
-        mask1 = np.zeros(X_corrected.shape[0], dtype=bool)
-        mask1[idx1] = True
-        idx1 = mask1
-    if idx2.dtype != bool:
-        mask2 = np.zeros(X_corrected.shape[0], dtype=bool)
-        mask2[idx2] = True
-        idx2 = mask2
+    def _to_dense(X):
+        if sp.issparse(X):
+            return X.toarray()
+        return X
 
-    # Get expression for each group
-    X_g1 = X_corrected[idx1]
-    X_g2 = X_corrected[idx2]
+    def _sample_cell_level_rates(indices):
+        """Sample cell-level rates using MC Dropout."""
+        encoder.to(device)
+        decoder.to(device)
+        encoder.train()
+        decoder.train()
 
-    n1, n2 = X_g1.shape[0], X_g2.shape[0]
-    logger.info(f"  Group 1: {n1} cells")
-    logger.info(f"  Group 2: {n2} cells")
+        X_subset = X_input[indices]
+        n_cells = len(indices)
+        n_genes = X_input.shape[1]
 
-    # Compute means and variances
-    mean_g1 = X_g1.mean(axis=0)
-    mean_g2 = X_g2.mean(axis=0)
-    var_g1 = X_g1.var(axis=0)
-    var_g2 = X_g2.var(axis=0)
+        all_rates = np.zeros((n_mc_samples, n_cells, n_genes), dtype=np.float32)
 
-    # LFC (already in log scale)
-    eps = 1e-8
-    lfc = mean_g1 - mean_g2  # Since X is log-transformed
+        for s in range(n_mc_samples):
+            cell_rates = []
+            for i in range(0, n_cells, mc_batch_size):
+                end_idx = min(i + mc_batch_size, n_cells)
+                X_batch = _to_dense(X_subset[i:end_idx])
+                X_tensor = torch.FloatTensor(X_batch).to(device)
 
-    # LFC std using delta method
+                if use_batch_conditioning:
+                    batch_override = torch.full(
+                        (X_tensor.shape[0],), target_batch, dtype=torch.long, device=device
+                    )
+                else:
+                    batch_override = None
+
+                with torch.no_grad():
+                    z = encoder(X_tensor)
+                    rho = decoder.get_rho(z, batch=batch_override)
+                cell_rates.append(rho.cpu().numpy())
+
+            all_rates[s] = np.vstack(cell_rates)
+
+        encoder.eval()
+        decoder.eval()
+        return all_rates
+
+    def _sample_posterior_rates(indices):
+        """Sample group-level rates using MC Dropout."""
+        encoder.to(device)
+        decoder.to(device)
+        encoder.train()
+        decoder.train()
+
+        X_subset = X_input[indices]
+        n_cells = len(indices)
+        all_scales = []
+
+        for _ in range(n_mc_samples):
+            rho_sum = None
+            count = 0
+
+            for i in range(0, n_cells, mc_batch_size):
+                end_idx = min(i + mc_batch_size, n_cells)
+                X_batch = _to_dense(X_subset[i:end_idx])
+                X_tensor = torch.FloatTensor(X_batch).to(device)
+
+                if use_batch_conditioning:
+                    batch_override = torch.full(
+                        (X_tensor.shape[0],), target_batch, dtype=torch.long, device=device
+                    )
+                else:
+                    batch_override = None
+
+                with torch.no_grad():
+                    z = encoder(X_tensor)
+                    rho = decoder.get_rho(z, batch=batch_override)
+
+                if rho_sum is None:
+                    rho_sum = rho.sum(dim=0).cpu().numpy()
+                else:
+                    rho_sum += rho.sum(dim=0).cpu().numpy()
+                count += len(X_batch)
+
+            scale = rho_sum / count
+            all_scales.append(scale)
+
+        encoder.eval()
+        decoder.eval()
+        return np.array(all_scales)
+
+    def _compute_lfc_with_data_variance(indices1, indices2):
+        """Compute LFC with combined model and data variance."""
+        rates1_samples = _sample_cell_level_rates(indices1)
+        rates2_samples = _sample_cell_level_rates(indices2)
+
+        mean1_samples = rates1_samples.mean(axis=1)
+        mean2_samples = rates2_samples.mean(axis=1)
+
+        model_var1 = mean1_samples.var(axis=0)
+        model_var2 = mean2_samples.var(axis=0)
+
+        data_var1 = rates1_samples.var(axis=1).mean(axis=0)
+        data_var2 = rates2_samples.var(axis=1).mean(axis=0)
+
+        n1, n2 = len(indices1), len(indices2)
+        total_var1 = data_var1 / n1 + model_var1
+        total_var2 = data_var2 / n2 + model_var2
+
+        scale1_mean = mean1_samples.mean(axis=0)
+        scale2_mean = mean2_samples.mean(axis=0)
+
+        eps = 1e-8
+        lfc_mean = np.log2(scale1_mean + eps) - np.log2(scale2_mean + eps)
+
+        ln2_sq = np.log(2) ** 2
+        lfc_var = (
+            total_var1 / ((scale1_mean + eps) ** 2 * ln2_sq)
+            + total_var2 / ((scale2_mean + eps) ** 2 * ln2_sq)
+        )
+        lfc_std = np.sqrt(lfc_var)
+
+        return lfc_mean, lfc_std, scale1_mean, scale2_mean
+
+    def _estimate_delta(lfc_means, coef=0.6, min_thres=0.3):
+        """Estimate LFC threshold using GMM."""
+        from sklearn.mixture import GaussianMixture
+        gmm = GaussianMixture(n_components=3, random_state=42)
+        gmm.fit(lfc_means.reshape(-1, 1))
+        modes = np.sort(gmm.means_.flatten())
+        delta_val = coef * np.abs(modes[[0, -1]]).mean()
+        return max(min_thres, delta_val)
+
+    def _fdr_de_prediction(proba_de, fdr=0.05):
+        """Compute posterior expected FDR."""
+        sorted_idx = np.argsort(proba_de)[::-1]
+        sorted_proba = proba_de[sorted_idx]
+        cumulative_fdr = np.cumsum(1.0 - sorted_proba) / (1.0 + np.arange(len(sorted_proba)))
+        n_de = np.sum(cumulative_fdr <= fdr)
+        is_de = np.zeros(len(proba_de), dtype=bool)
+        if n_de > 0:
+            is_de[sorted_idx[:n_de]] = True
+        return is_de
+
+    # Main computation
     if config.use_data_variance:
-        lfc_std = np.sqrt(var_g1 / n1 + var_g2 / n2)
+        lfc_mean, lfc_std, scale1_mean, scale2_mean = _compute_lfc_with_data_variance(idx1, idx2)
+        n_pseudo_samples = 1000
+        lfc_samples = np.random.normal(
+            loc=lfc_mean,
+            scale=lfc_std,
+            size=(n_pseudo_samples, len(lfc_mean))
+        )
     else:
-        lfc_std = np.full(n_genes, 0.01)
+        scales1 = _sample_posterior_rates(idx1)
+        scales2 = _sample_posterior_rates(idx2)
 
-    # Determine delta threshold
-    delta = config.delta
-    if delta is None:
-        if lfc_threshold == 'auto':
-            delta = max(np.percentile(np.abs(lfc), 50), 0.25)
-        else:
-            delta = lfc_threshold
+        eps = 1e-8
+        lfc_samples = np.log2(scales1 + eps) - np.log2(scales2 + eps)
 
-    # Compute P(DE) using normal approximation
-    # P(|LFC| > delta) ≈ 2 * (1 - Φ(delta / lfc_std))
-    from scipy.stats import norm
-    z_score = delta / (lfc_std + eps)
-    proba_de = 2 * (1 - norm.cdf(z_score))
-    proba_de = np.clip(proba_de, 0, 1)
+        lfc_mean = lfc_samples.mean(axis=0)
+        lfc_std = lfc_samples.std(axis=0)
+        scale1_mean = scales1.mean(axis=0)
+        scale2_mean = scales2.mean(axis=0)
 
-    # For genes with large |LFC|, boost proba_de
-    large_lfc_mask = np.abs(lfc) > delta
-    proba_de[large_lfc_mask] = np.maximum(
-        proba_de[large_lfc_mask],
-        1 - norm.cdf((delta - np.abs(lfc[large_lfc_mask])) / (lfc_std[large_lfc_mask] + eps))
-    )
+    lfc_median = np.median(lfc_samples, axis=0)
 
-    # FDR control (posterior expected FDR)
-    sorted_idx = np.argsort(proba_de)[::-1]
-    sorted_proba = proba_de[sorted_idx]
-    cumulative_fdr = np.cumsum(1.0 - sorted_proba) / (1.0 + np.arange(len(sorted_proba)))
+    delta_val = config.delta
+    if delta_val is None:
+        delta_val = _estimate_delta(lfc_mean)
+        logger.info(f"  Auto-estimated delta: {delta_val:.3f}")
 
-    fdr = np.zeros(n_genes)
-    fdr[sorted_idx] = cumulative_fdr
+    is_de_samples = np.abs(lfc_samples) > delta_val
+    proba_de = is_de_samples.mean(axis=0)
+    is_de = _fdr_de_prediction(proba_de, fdr=fdr_threshold)
 
-    # DE calling
-    n_de = np.sum(cumulative_fdr <= fdr_threshold)
-    is_de = np.zeros(n_genes, dtype=bool)
-    if n_de > 0:
-        is_de[sorted_idx[:n_de]] = True
+    lfc_ci_low = np.percentile(lfc_samples, 2.5, axis=0)
+    lfc_ci_high = np.percentile(lfc_samples, 97.5, axis=0)
 
-    # Results DataFrame (same format as pseudobulk)
+    direction = np.where(lfc_mean > 0, "up", "down")
+    direction = np.where(is_de, direction, "none")
+
     results = pd.DataFrame({
-        'gene': gene_names,
-        'lfc': lfc,
-        'lfc_std': lfc_std,
-        'pval': 1 - proba_de,  # Convert to p-value-like
-        'fdr': fdr,
-        'is_de': is_de,
-        'direction': np.where(is_de, np.where(lfc > 0, 'up', 'down'), 'none'),
+        "gene": gene_names,
+        "lfc_mean": lfc_mean,
+        "lfc_std": lfc_std,
+        "lfc_median": lfc_median,
+        "lfc_ci_low": lfc_ci_low,
+        "lfc_ci_high": lfc_ci_high,
+        "proba_de": proba_de,
+        "is_de": is_de,
+        "delta": delta_val,
+        "scale1": scale1_mean,
+        "scale2": scale2_mean,
+        "direction": direction,
     })
 
-    results = results.sort_values('fdr').reset_index(drop=True)
+    n_de = is_de.sum()
+    n_up = (is_de & (lfc_mean > 0)).sum()
+    n_down = (is_de & (lfc_mean < 0)).sum()
 
-    logger.info(f"  DE genes: {is_de.sum()}")
+    logger.info(f"  Delta (LFC threshold): {delta_val:.3f}")
+    logger.info(f"  FDR threshold: {fdr_threshold}")
+    logger.info(f"  DE genes: {n_de} ({n_up} up, {n_down} down)")
     logger.info("=" * 70)
 
-    return results
+    return results.sort_values("proba_de", ascending=False)

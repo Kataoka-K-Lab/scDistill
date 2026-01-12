@@ -24,8 +24,11 @@ import torch
 import numpy as np
 import pandas as pd
 import scipy.sparse as sp
-from typing import Optional, Literal, List, Union
+from typing import Optional, Literal, List, Union, TYPE_CHECKING
 from anndata import AnnData
+
+if TYPE_CHECKING:
+    from .de import PseudobulkConfig, BayesianConfig
 
 from .nn.encoder import Encoder
 
@@ -36,6 +39,7 @@ from .nn.training import (
     train_encoder,
     train_decoder,
 )
+from .nn.inference import get_corrected_expression as _get_corrected_expression
 from .teachers.base import BaseTeacher
 from .teachers import HarmonyTeacher
 
@@ -217,7 +221,7 @@ class Distiller:
         early_stopping: bool = True,
         patience: int = 10,
         verbose: bool = True,
-    ):
+    ) -> "Distiller":
         """Train the 3-step model.
 
         Parameters
@@ -236,6 +240,11 @@ class Distiller:
             Epochs to wait for improvement.
         verbose : bool, default=True
             Print progress.
+
+        Returns
+        -------
+        self : Distiller
+            Returns self to enable method chaining (e.g., model.train().save()).
         """
         # === Prepare data ===
         if verbose:
@@ -394,6 +403,8 @@ class Distiller:
             logger.info(f"  Encoder final loss: {history_encoder['loss'][-1]:.4f}")
             logger.info(f"  Decoder final loss: {history_decoder['loss'][-1]:.4f}")
 
+        return self
+
     def get_teacher_representation(self) -> np.ndarray:
         """Get Z* (Teacher-corrected latent from Phase 1)."""
         if self._Z_teacher is None:
@@ -432,28 +443,35 @@ class Distiller:
             X_input = self._X_input[cell_idx]
             n_cells = len(cell_idx)
 
-        # Process in batches for memory efficiency
-        Z_list = []
-        for i in range(0, n_cells, batch_size):
-            end_idx = min(i + batch_size, n_cells)
-            X_batch = self._to_dense(X_input[i:end_idx])
-            X_tensor = torch.FloatTensor(X_batch).to(self.device)
+        use_cuda = self.device != "cpu"
 
-            with torch.no_grad():
+        # Pre-allocate result array
+        result = np.empty((n_cells, self.n_latent), dtype=np.float32)
+
+        with torch.inference_mode():
+            for i in range(0, n_cells, batch_size):
+                end_idx = min(i + batch_size, n_cells)
+                X_batch = self._to_dense(X_input[i:end_idx])
+
+                # Transfer to device (non_blocking for GPU)
+                X_tensor = torch.from_numpy(np.asarray(X_batch, dtype=np.float32))
+                X_tensor = X_tensor.to(self.device, non_blocking=use_cuda)
+
                 Z_batch = self.encoder(X_tensor)
-            Z_list.append(Z_batch.cpu().numpy())
+                result[i:end_idx] = Z_batch.cpu().numpy()
 
-        return np.vstack(Z_list)
+        return result
 
     def get_corrected_expression(
         self,
         cell_idx: Optional[np.ndarray] = None,
         genes: Optional[List[str]] = None,
-        return_scale: Literal["log_cpm", "cpm", "rho"] = "log_cpm",
         batch_size: int = 2048,
         target_batch: Optional[int] = None,
     ) -> np.ndarray:
         """Get batch-corrected expression from Decoder.
+
+        Returns expression in log2(CPM+1) scale, matching the input scale.
 
         Parameters
         ----------
@@ -461,8 +479,6 @@ class Distiller:
             Indices of cells to process.
         genes : list of str, optional
             Gene names to return. Default is all genes.
-        return_scale : str, default="log_cpm"
-            Output scale: "log_cpm", "cpm", or "rho".
         batch_size : int, default=2048
             Batch size for inference.
         target_batch : int, optional
@@ -473,56 +489,31 @@ class Distiller:
         Returns
         -------
         X_corrected : np.ndarray
-            Batch-corrected expression.
+            Batch-corrected expression in log2(CPM+1) scale.
         """
         if not self.is_trained:
             raise ValueError("Model not trained. Run train() first.")
 
-        self.encoder.to(self.device)
-        self.decoder.to(self.device)
-        self.encoder.eval()
-        self.decoder.eval()
+        # Select cells
+        if cell_idx is None:
+            X_input = self._X_input
+        else:
+            X_input = self._X_input[cell_idx]
 
         # Default target batch
         if target_batch is None:
             target_batch = 0
 
-        if cell_idx is None:
-            X_input = self._X_input
-            n_cells = X_input.shape[0]
-        else:
-            X_input = self._X_input[cell_idx]
-            n_cells = len(cell_idx)
-
-        # Process in batches
-        rho_list = []
-        for i in range(0, n_cells, batch_size):
-            end_idx = min(i + batch_size, n_cells)
-            X_batch = self._to_dense(X_input[i:end_idx])
-            X_tensor = torch.FloatTensor(X_batch).to(self.device)
-
-            # Create batch override tensor (all cells use target_batch)
-            if self.use_batch_conditioning:
-                batch_override = torch.full(
-                    (X_tensor.shape[0],), target_batch, dtype=torch.long, device=self.device
-                )
-            else:
-                batch_override = None
-
-            with torch.no_grad():
-                Z = self.encoder(X_tensor)
-                rho = self.decoder.get_rho(Z, batch=batch_override)
-            rho_list.append(rho.cpu().numpy())
-
-        rho_np = np.vstack(rho_list)
-
-        # Convert to requested scale
-        if return_scale == "rho":
-            result = rho_np
-        elif return_scale == "cpm":
-            result = rho_np * 1e6
-        else:  # log_cpm
-            result = np.log2(rho_np * 1e6 + 1)
+        # Call inference function
+        result = _get_corrected_expression(
+            encoder=self.encoder,
+            decoder=self.decoder,
+            X_input=X_input,
+            use_batch_conditioning=self.use_batch_conditioning,
+            target_batch=target_batch,
+            device=self.device,
+            batch_size=batch_size,
+        )
 
         # Filter genes if requested
         if genes is not None:
@@ -539,409 +530,117 @@ class Distiller:
 
     def differential_expression(
         self,
-        groupby: str = "condition",
-        group1: Optional[str] = None,
-        group2: Optional[str] = None,
-        n_samples: int = 100,
-        delta: Optional[float] = None,
+        groupby: str,
+        group1: str,
+        group2: str,
+        sample_key: Optional[str] = None,
+        how: Optional[Union["PseudobulkConfig", "BayesianConfig"]] = None,
         fdr_threshold: float = 0.05,
-        batch_size: int = 512,
         idx: Optional[np.ndarray] = None,
-        use_data_variance: bool = True,
     ) -> pd.DataFrame:
-        """Bayesian differential expression analysis using MC Dropout.
+        """Differential expression analysis.
 
-        Computes log2 fold change (LFC) as: LFC = log2(group1 / group2).
-        **group2 is the reference (baseline) group.**
+        Wrapper around scdistill.de.differential_expression that provides
+        convenient access to both pseudobulk and Bayesian DE methods.
 
-        - Positive LFC: gene is up-regulated in group1 (higher than group2)
-        - Negative LFC: gene is down-regulated in group1 (lower than group2)
+        LFC Convention: LFC = log2(group1 / group2)
+        - Positive LFC: higher in group1
+        - Negative LFC: higher in group2
 
         Parameters
         ----------
-        groupby : str, default="condition"
+        groupby : str
             Column in adata.obs to group cells.
-        group1 : str, optional
-            Target group for comparison (numerator in fold change).
-            Auto-detected if not provided.
-        group2 : str, optional
-            Reference/baseline group (denominator in fold change).
-            Auto-detected if not provided.
-        n_samples : int, default=100
-            Number of posterior samples for MC Dropout.
-        delta : float, optional
-            LFC threshold for DE calling. Auto-estimated via GMM if not provided.
+        group1 : str
+            Target group (numerator in fold change).
+        group2 : str
+            Reference group (denominator in fold change).
+        sample_key : str, optional
+            Column for sample/donor IDs. Required for pseudobulk method.
+        how : PseudobulkConfig or BayesianConfig, optional
+            DE method configuration. If None, uses PseudobulkConfig().
         fdr_threshold : float, default=0.05
             FDR threshold for DE calling.
-        batch_size : int, default=512
-            Batch size for processing.
         idx : np.ndarray, optional
-            Cell indices to use for DE analysis. If None, uses all cells.
-            Useful for per-celltype DE analysis.
-        use_data_variance : bool, default=True
-            If True, incorporate cell-level expression variance into LFC uncertainty.
-            This combines model uncertainty (MC Dropout) with data uncertainty
-            (cell-to-cell variability), providing more conservative DE calls.
-            Recommended for proper FDR control.
+            Cell indices subset. If None, uses all cells.
 
         Returns
         -------
-        results : pd.DataFrame
-            DE results sorted by proba_de (descending). Columns:
-            - gene: gene name
-            - lfc_mean: mean LFC (log2(group1/group2))
-            - lfc_std: standard deviation of LFC (combined model + data uncertainty)
-            - lfc_median: median LFC
-            - lfc_ci_low, lfc_ci_high: 95% credible interval
-            - proba_de: posterior probability of being DE
-            - is_de: boolean DE call (FDR-controlled)
-            - delta: LFC threshold used
-            - scale1, scale2: mean expression rates for each group
-            - direction: "up" (group1 > group2), "down" (group1 < group2), or "none"
+        pd.DataFrame
+            DE results. Columns depend on method.
 
         Examples
         --------
-        >>> # Compare treated vs control (control as reference)
+        >>> # Pseudobulk DE (recommended)
         >>> de_results = model.differential_expression(
         ...     groupby="condition",
-        ...     group1="treated",   # numerator
-        ...     group2="control",   # denominator (reference)
+        ...     group1="treated",
+        ...     group2="control",
+        ...     sample_key="patient_id",
         ... )
-        >>> # Positive LFC means higher in treated than control
+
+        >>> # Bayesian MC Dropout DE
+        >>> from scdistill.de import BayesianConfig
+        >>> de_results = model.differential_expression(
+        ...     groupby="condition",
+        ...     group1="treated",
+        ...     group2="control",
+        ...     how=BayesianConfig(n_samples=100),
+        ... )
         """
+        from scdistill.de import differential_expression as de_func
+        from scdistill.de import PseudobulkConfig, BayesianConfig
+
         if not self.is_trained:
             raise ValueError("Model not trained. Run train() first.")
 
-        # If idx is provided, subset to those cells
-        if idx is not None:
-            group_labels = self.adata.obs[groupby].values[idx]
-        else:
-            group_labels = self.adata.obs[groupby].values
+        # Get cell indices
+        if idx is None:
             idx = np.arange(len(self.adata))
-        if group1 is None or group2 is None:
-            unique_groups = np.unique(group_labels)
-            if len(unique_groups) != 2:
-                raise ValueError(f"Expected 2 groups, got {len(unique_groups)}")
-            group1, group2 = unique_groups[0], unique_groups[1]
 
-        # Create masks within the subset
+        # Get group labels
+        group_labels = self.adata.obs[groupby].values[idx]
+
+        # Get indices for each group
         mask1 = group_labels == group1
         mask2 = group_labels == group2
+        idx1 = idx[mask1]
+        idx2 = idx[mask2]
 
-        # Get original indices for each group
-        indices1 = idx[mask1]
-        indices2 = idx[mask2]
-
-        if use_data_variance:
-            # New method: incorporate cell-level variance
-            lfc_mean, lfc_std, scale1_mean, scale2_mean = self._compute_lfc_with_data_variance(
-                indices1, indices2, n_samples, batch_size, target_batch=0
-            )
-            # Generate pseudo-samples for proba_de calculation
-            # Using normal approximation with combined uncertainty
-            n_pseudo_samples = 1000
-            lfc_samples = np.random.normal(
-                loc=lfc_mean,
-                scale=lfc_std,
-                size=(n_pseudo_samples, len(lfc_mean))
-            )
+        # Build config object
+        if how is None:
+            config = PseudobulkConfig()
+        elif isinstance(how, (PseudobulkConfig, BayesianConfig)):
+            config = how
         else:
-            # Original method: MC Dropout only
-            scales1 = self._sample_posterior_rates(
-                indices1, n_samples, batch_size, target_batch=0
-            )
-            scales2 = self._sample_posterior_rates(
-                indices2, n_samples, batch_size, target_batch=0
+            raise TypeError(
+                f"how must be PseudobulkConfig, BayesianConfig, or None. "
+                f"Got {type(how).__name__}"
             )
 
-            # LFC: log2(group1 / group2) - positive = higher in group1
-            eps = 1e-8
-            lfc_samples = np.log2(scales1 + eps) - np.log2(scales2 + eps)
+        # Get sample labels for pseudobulk
+        if isinstance(config, PseudobulkConfig):
+            if sample_key is None:
+                raise ValueError("sample_key is required for pseudobulk DE")
+            sample_labels = self.adata.obs[sample_key].values
+        else:
+            sample_labels = None
 
-            lfc_mean = lfc_samples.mean(axis=0)
-            lfc_std = lfc_samples.std(axis=0)
-            scale1_mean = scales1.mean(axis=0)
-            scale2_mean = scales2.mean(axis=0)
-
-        lfc_median = np.median(lfc_samples, axis=0)
-
-        if delta is None:
-            delta = self._estimate_delta(lfc_mean)
-
-        is_de_samples = np.abs(lfc_samples) > delta
-        proba_de = is_de_samples.mean(axis=0)
-        is_de = self._fdr_de_prediction(proba_de, fdr=fdr_threshold)
-
-        lfc_ci_low = np.percentile(lfc_samples, 2.5, axis=0)
-        lfc_ci_high = np.percentile(lfc_samples, 97.5, axis=0)
-
-        direction = np.where(lfc_mean > 0, "up", "down")
-        direction = np.where(is_de, direction, "none")
-
-        results = pd.DataFrame({
-            "gene": self._gene_names,
-            "lfc_mean": lfc_mean,
-            "lfc_std": lfc_std,
-            "lfc_median": lfc_median,
-            "lfc_ci_low": lfc_ci_low,
-            "lfc_ci_high": lfc_ci_high,
-            "proba_de": proba_de,
-            "is_de": is_de,
-            "delta": delta,
-            "scale1": scale1_mean,
-            "scale2": scale2_mean,
-            "direction": direction,
-        })
-
-        return results.sort_values("proba_de", ascending=False)
-
-    def _compute_lfc_with_data_variance(
-        self,
-        indices1: np.ndarray,
-        indices2: np.ndarray,
-        n_samples: int,
-        batch_size: int,
-        target_batch: int = 0,
-    ) -> tuple:
-        """Compute LFC with combined model and data variance.
-
-        Uses delta method to propagate cell-level variance to LFC uncertainty:
-        Var(log2(μ1/μ2)) ≈ Var(μ1)/(μ1²·ln²2) + Var(μ2)/(μ2²·ln²2)
-
-        Parameters
-        ----------
-        indices1 : np.ndarray
-            Cell indices for group 1.
-        indices2 : np.ndarray
-            Cell indices for group 2.
-        n_samples : int
-            Number of MC Dropout samples.
-        batch_size : int
-            Batch size for processing.
-        target_batch : int
-            Target batch for correction.
-
-        Returns
-        -------
-        lfc_mean : np.ndarray
-            Mean LFC for each gene.
-        lfc_std : np.ndarray
-            Combined uncertainty (model + data) for each gene.
-        scale1_mean : np.ndarray
-            Mean expression rate for group 1.
-        scale2_mean : np.ndarray
-            Mean expression rate for group 2.
-        """
-        # Get cell-level rates for both groups
-        rates1_samples = self._sample_cell_level_rates(
-            indices1, n_samples, batch_size, target_batch
-        )  # (n_samples, n_cells1, n_genes)
-        rates2_samples = self._sample_cell_level_rates(
-            indices2, n_samples, batch_size, target_batch
-        )  # (n_samples, n_cells2, n_genes)
-
-        # Compute per-sample group means
-        mean1_samples = rates1_samples.mean(axis=1)  # (n_samples, n_genes)
-        mean2_samples = rates2_samples.mean(axis=1)  # (n_samples, n_genes)
-
-        # Model uncertainty: variance across MC samples
-        model_var1 = mean1_samples.var(axis=0)  # (n_genes,)
-        model_var2 = mean2_samples.var(axis=0)  # (n_genes,)
-
-        # Data uncertainty: mean of within-group variance across samples
-        # For each sample, compute variance across cells, then average
-        data_var1 = rates1_samples.var(axis=1).mean(axis=0)  # (n_genes,)
-        data_var2 = rates2_samples.var(axis=1).mean(axis=0)  # (n_genes,)
-
-        # Total variance for each group's mean estimate
-        # Var(sample mean) = Var(population) / n + model_var
-        n1, n2 = len(indices1), len(indices2)
-        total_var1 = data_var1 / n1 + model_var1  # (n_genes,)
-        total_var2 = data_var2 / n2 + model_var2  # (n_genes,)
-
-        # Group means (averaged across MC samples)
-        scale1_mean = mean1_samples.mean(axis=0)  # (n_genes,)
-        scale2_mean = mean2_samples.mean(axis=0)  # (n_genes,)
-
-        # LFC mean
-        eps = 1e-8
-        lfc_mean = np.log2(scale1_mean + eps) - np.log2(scale2_mean + eps)
-
-        # LFC variance using delta method
-        # Var(log2(μ)) ≈ Var(μ) / (μ² · ln²(2))
-        ln2_sq = np.log(2) ** 2
-        lfc_var = (
-            total_var1 / ((scale1_mean + eps) ** 2 * ln2_sq)
-            + total_var2 / ((scale2_mean + eps) ** 2 * ln2_sq)
+        # Call de.differential_expression
+        return de_func(
+            idx1=idx1,
+            idx2=idx2,
+            gene_names=self._gene_names,
+            encoder=self.encoder,
+            decoder=self.decoder,
+            X_input=self._X_input,
+            sample_labels=sample_labels,
+            how=config,
+            fdr_threshold=fdr_threshold,
+            device=self.device,
+            use_batch_conditioning=self.use_batch_conditioning,
+            target_batch=0,
         )
-        lfc_std = np.sqrt(lfc_var)
-
-        return lfc_mean, lfc_std, scale1_mean, scale2_mean
-
-    def _sample_cell_level_rates(
-        self,
-        indices: np.ndarray,
-        n_samples: int,
-        batch_size: int,
-        target_batch: int = 0,
-    ) -> np.ndarray:
-        """Sample cell-level expression rates using MC Dropout.
-
-        Parameters
-        ----------
-        indices : np.ndarray
-            Cell indices to sample.
-        n_samples : int
-            Number of MC Dropout samples.
-        batch_size : int
-            Batch size for processing.
-        target_batch : int
-            Target batch for correction.
-
-        Returns
-        -------
-        rates : np.ndarray
-            Cell-level rates (n_samples, n_cells, n_genes).
-        """
-        self.encoder.to(self.device)
-        self.decoder.to(self.device)
-
-        # Enable dropout for MC sampling
-        self.encoder.train()
-        self.decoder.train()
-
-        X_subset = self._X_input[indices]
-        n_cells = len(indices)
-        n_genes = self._X_input.shape[1]
-
-        all_rates = np.zeros((n_samples, n_cells, n_genes), dtype=np.float32)
-
-        for s in range(n_samples):
-            cell_rates = []
-
-            for i in range(0, n_cells, batch_size):
-                end_idx = min(i + batch_size, n_cells)
-                X_batch = self._to_dense(X_subset[i:end_idx])
-                X_tensor = torch.FloatTensor(X_batch).to(self.device)
-
-                # Create batch override tensor
-                if self.use_batch_conditioning:
-                    batch_override = torch.full(
-                        (X_tensor.shape[0],), target_batch, dtype=torch.long, device=self.device
-                    )
-                else:
-                    batch_override = None
-
-                with torch.no_grad():
-                    z = self.encoder(X_tensor)
-                    rho = self.decoder.get_rho(z, batch=batch_override)
-
-                cell_rates.append(rho.cpu().numpy())
-
-            all_rates[s] = np.vstack(cell_rates)
-
-        self.encoder.eval()
-        self.decoder.eval()
-
-        return all_rates
-
-    def _sample_posterior_rates(
-        self,
-        indices: np.ndarray,
-        n_samples: int,
-        batch_size: int,
-        target_batch: Optional[int] = None,
-    ) -> np.ndarray:
-        """Sample rates from posterior using MC dropout.
-
-        Parameters
-        ----------
-        indices : np.ndarray
-            Cell indices for this group.
-        n_samples : int
-            Number of posterior samples.
-        batch_size : int
-            Batch size for processing.
-        target_batch : int, optional
-            Target batch index for correction. If None, uses first batch (0).
-            All cells will be decoded as if they belong to this batch.
-
-        Returns
-        -------
-        scales : np.ndarray
-            Posterior samples of mean rates (n_samples, n_genes).
-        """
-        self.encoder.to(self.device)
-        self.decoder.to(self.device)
-
-        # Enable dropout for MC sampling
-        self.encoder.train()
-        self.decoder.train()
-
-        # Default target batch
-        if target_batch is None:
-            target_batch = 0
-
-        X_subset = self._X_input[indices]
-        n_cells = len(indices)
-
-        all_scales = []
-
-        for _ in range(n_samples):
-            # Use all cells with MC dropout
-            rho_sum = None
-            count = 0
-
-            for i in range(0, n_cells, batch_size):
-                end_idx = min(i + batch_size, n_cells)
-                X_batch = self._to_dense(X_subset[i:end_idx])
-                X_tensor = torch.FloatTensor(X_batch).to(self.device)
-
-                # Create batch override tensor (all cells use target_batch)
-                if self.use_batch_conditioning:
-                    batch_override = torch.full(
-                        (X_tensor.shape[0],), target_batch, dtype=torch.long, device=self.device
-                    )
-                else:
-                    batch_override = None
-
-                with torch.no_grad():
-                    z = self.encoder(X_tensor)
-                    rho = self.decoder.get_rho(z, batch=batch_override)
-
-                if rho_sum is None:
-                    rho_sum = rho.sum(dim=0).cpu().numpy()
-                else:
-                    rho_sum += rho.sum(dim=0).cpu().numpy()
-                count += len(X_batch)
-
-            scale = rho_sum / count
-            all_scales.append(scale)
-
-        self.encoder.eval()
-        self.decoder.eval()
-
-        return np.array(all_scales)
-
-    def _estimate_delta(self, lfc_means: np.ndarray, coef: float = 0.6, min_thres: float = 0.3) -> float:
-        """Estimate LFC threshold using GMM."""
-        from sklearn.mixture import GaussianMixture
-        gmm = GaussianMixture(n_components=3, random_state=42)
-        gmm.fit(lfc_means.reshape(-1, 1))
-        modes = np.sort(gmm.means_.flatten())
-        delta = coef * np.abs(modes[[0, -1]]).mean()
-        return max(min_thres, delta)
-
-    def _fdr_de_prediction(self, proba_de: np.ndarray, fdr: float = 0.05) -> np.ndarray:
-        """Compute posterior expected FDR."""
-        sorted_idx = np.argsort(proba_de)[::-1]
-        sorted_proba = proba_de[sorted_idx]
-        cumulative_fdr = np.cumsum(1.0 - sorted_proba) / (1.0 + np.arange(len(sorted_proba)))
-        n_de = np.sum(cumulative_fdr <= fdr)
-        is_de = np.zeros(len(proba_de), dtype=bool)
-        if n_de > 0:
-            is_de[sorted_idx[:n_de]] = True
-        return is_de
 
     def save(self, dir_path: str, overwrite: bool = False):
         """Save the model."""

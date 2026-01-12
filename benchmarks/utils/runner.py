@@ -317,8 +317,10 @@ class BenchmarkRunner:
                 de_df = self._run_native_de(wrapper_instance, adata_prep, adata_corrected)
 
                 if len(de_df) > 0:
+                    # Use lfc_mean if available, otherwise fall back to lfc
+                    lfc_col = "lfc_mean" if "lfc_mean" in de_df.columns else "lfc"
                     gene_to_de = dict(zip(de_df["gene"], de_df["is_de"]))
-                    gene_to_lfc = dict(zip(de_df["gene"], de_df["lfc"]))
+                    gene_to_lfc = dict(zip(de_df["gene"], de_df[lfc_col]))
                     pred_is_de = np.array([gene_to_de.get(g, False) for g in adata.var_names])
                     pred_lfc = np.array([gene_to_lfc.get(g, 0.0) for g in adata.var_names])
 
@@ -571,7 +573,11 @@ class BenchmarkRunner:
         if len(conditions) != 2:
             raise ValueError(f"Expected 2 conditions, got {len(conditions)}")
 
-        group1, group2 = str(conditions[0]), str(conditions[1])
+        # Sort conditions: treatment first (idx1), control second (idx2)
+        # Convention: LFC = log2(treatment / control)
+        # 'treated' > 'control' alphabetically, so reverse sort
+        sorted_conds = sorted([str(c) for c in conditions], reverse=True)
+        group1, group2 = sorted_conds[0], sorted_conds[1]  # group1=treated, group2=control
 
         # Get DE method type from wrapper
         de_method = getattr(wrapper, "de_method", "scdistill_bayesian")
@@ -579,6 +585,8 @@ class BenchmarkRunner:
 
         if de_method == "scdistill_bayesian":
             return self._run_scdistill_bayesian_de(wrapper, adata, group1, group2)
+        elif de_method == "scdistill_pseudobulk":
+            return self._run_scdistill_pseudobulk_de(wrapper, adata, group1, group2)
         elif de_method == "scvi_native":
             return self._run_scvi_native_de(wrapper, adata, group1, group2)
         elif de_method == "scdisinfact_native":
@@ -629,6 +637,52 @@ class BenchmarkRunner:
 
         return result_df
 
+    def _run_scdistill_pseudobulk_de(
+        self,
+        wrapper: "BatchCorrectionWrapper",
+        adata: AnnData,
+        group1: str,
+        group2: str,
+    ) -> pd.DataFrame:
+        """Run scDistill's pseudobulk DE using Distiller.differential_expression."""
+        log = self.logger
+        from scdistill.de import PseudobulkConfig
+
+        # Get sample_key for pseudobulk aggregation
+        sample_key = self.config.sample_key
+        if sample_key not in adata.obs.columns:
+            # Fallback to batch_key
+            sample_key = self.config.batch_key
+            log.warning(f"    sample_key not found, using batch_key: {sample_key}")
+
+        # Call Distiller.differential_expression with PseudobulkConfig
+        de_df = wrapper.model.differential_expression(
+            groupby=self.config.condition_key,
+            group1=group1,
+            group2=group2,
+            sample_key=sample_key,
+            how=PseudobulkConfig(method='deseq2', min_cells_per_sample=5),
+            fdr_threshold=self.config.fdr_threshold,
+        )
+
+        # Apply LFC threshold for benchmark evaluation
+        lfc_threshold = self.config.lfc_threshold
+        de_df["is_de"] = de_df["is_de"] & (de_df["lfc"].abs() >= lfc_threshold)
+
+        n_de = de_df["is_de"].sum()
+        log.info(f"    DE genes detected (DESeq2, |LFC|>={lfc_threshold}): {n_de}")
+
+        # Return result with standard columns (include fdr for ranking/confidence)
+        # Use lfc_mean for consistency with other methods (scVI, etc.)
+        result_df = pd.DataFrame({
+            "gene": de_df["gene"].values,
+            "lfc_mean": de_df["lfc"].values,
+            "fdr": de_df["fdr"].values,
+            "is_de": de_df["is_de"].values,
+        })
+
+        return result_df
+
     def _run_scvi_native_de(
         self,
         wrapper: BatchCorrectionWrapper,
@@ -666,9 +720,11 @@ class BenchmarkRunner:
         n_de = is_de.sum()
         log.info(f"    DE genes detected: {n_de} (BF > {bf_threshold})")
 
+        # Use lfc_mean for consistency with R scripts
         result_df = pd.DataFrame({
             "gene": de_df.index.values,
-            "lfc": lfc,
+            "lfc_mean": lfc,
+            "bayes_factor": de_df["bayes_factor"].values,
             "is_de": is_de,
         })
 
@@ -682,8 +738,8 @@ class BenchmarkRunner:
         group1: str,
         group2: str,
     ) -> pd.DataFrame:
-        """Run pseudobulk Wilcoxon DE on log1p-transformed corrected expression."""
-        from scdistill.de.differential_expression import differential_expression_pseudobulk
+        """Run pseudobulk DE with DESeq2 on corrected expression."""
+        from scdistill.de import differential_expression, PseudobulkConfig
 
         log = self.logger
 
@@ -692,11 +748,12 @@ class BenchmarkRunner:
         if X_corrected is None:
             raise ValueError("Corrected expression not available for pseudobulk DE")
 
-        # Apply log1p transformation if not already in log space
-        # Check if data is already log-transformed (max value typically < 20 for log1p data)
+        # Apply log2 transformation if not already in log space
+        # scDistill returns log2(CPM+1) scale (max ~15-20)
+        # Other methods may return raw counts (max > 50)
         if X_corrected.max() > 50:
-            log.info("    Applying log1p transformation to corrected expression...")
-            X_corrected = np.log1p(X_corrected)
+            log.info("    Applying log2 transformation to corrected expression...")
+            X_corrected = np.log2(X_corrected + 1)
 
         # Prepare indices
         condition_col = adata.obs[self.config.condition_key].astype(str)
@@ -704,30 +761,39 @@ class BenchmarkRunner:
         idx2 = (condition_col == group2).values
 
         # Get sample labels (required for pseudobulk)
-        if self.config.batch_key in adata.obs.columns:
+        sample_key = self.config.sample_key
+        if sample_key in adata.obs.columns:
+            sample_labels = adata.obs[sample_key].values
+        elif self.config.batch_key in adata.obs.columns:
+            # Fallback to batch_key if sample_key not available
             sample_labels = adata.obs[self.config.batch_key].values
+            log.warning(f"    sample_key '{sample_key}' not found, using batch_key")
         else:
-            raise ValueError("batch_key not found in adata.obs for pseudobulk DE")
+            raise ValueError("Neither sample_key nor batch_key found in adata.obs")
 
-        # Run pseudobulk DE
-        de_df = differential_expression_pseudobulk(
+        # Run pseudobulk DE with DESeq2
+        de_df = differential_expression(
             X_corrected=X_corrected,
             idx1=idx1,
             idx2=idx2,
             sample_labels=sample_labels,
             gene_names=adata.var_names.values,
-            min_cells_per_sample=5,
-            lfc_threshold=0.25,
+            how=PseudobulkConfig(method='deseq2', min_cells_per_sample=5),
             fdr_threshold=self.config.fdr_threshold,
-            method='wilcox',
         )
 
-        n_de = de_df["is_de"].sum()
-        log.info(f"    DE genes detected: {n_de}")
+        # Apply LFC threshold for benchmark evaluation
+        lfc_threshold = self.config.lfc_threshold
+        de_df["is_de"] = de_df["is_de"] & (de_df["lfc"].abs() >= lfc_threshold)
 
+        n_de = de_df["is_de"].sum()
+        log.info(f"    DE genes detected (DESeq2, |LFC|>={lfc_threshold}): {n_de}")
+
+        # Use lfc_mean for consistency with R scripts
         result_df = pd.DataFrame({
             "gene": de_df["gene"].values,
-            "lfc": de_df["lfc"].values,
+            "lfc_mean": de_df["lfc"].values,
+            "fdr": de_df["fdr"].values,
             "is_de": de_df["is_de"].values,
         })
 
@@ -755,7 +821,8 @@ class BenchmarkRunner:
             log.warning("    Gene scores not available, falling back to empty DE")
             return pd.DataFrame({
                 "gene": adata.var_names.values,
-                "lfc": np.zeros(len(adata.var_names)),
+                "lfc_mean": np.zeros(len(adata.var_names)),
+                "gene_score": np.zeros(len(adata.var_names)),
                 "is_de": np.zeros(len(adata.var_names), dtype=bool),
             })
 
@@ -793,9 +860,11 @@ class BenchmarkRunner:
             lfc = gene_scores
             log.warning("    Using gene_scores as LFC proxy (no corrected expression)")
 
+        # Use lfc_mean and gene_score for consistency with R scripts
         result_df = pd.DataFrame({
             "gene": adata.var_names.values,
-            "lfc": lfc,
+            "lfc_mean": lfc,
+            "gene_score": gene_scores,
             "is_de": is_de,
         })
 
@@ -845,7 +914,10 @@ class BenchmarkRunner:
         if len(conditions) != 2:
             log.warning(f"  Expected 2 conditions, found {len(conditions)}. Skipping per-celltype DE.")
             return {}
-        group1, group2 = sorted(conditions)
+        # Sort: treatment first (idx1), control second (idx2)
+        # Convention: LFC = log2(treatment / control)
+        sorted_conds = sorted([str(c) for c in conditions], reverse=True)
+        group1, group2 = sorted_conds[0], sorted_conds[1]
 
         log.info(f"  Running per-celltype DE ({group1} vs {group2})...")
         log.info(f"    Cell types: {major_celltypes}")
@@ -901,10 +973,11 @@ class BenchmarkRunner:
                     continue
 
                 if len(de_df) > 0:
-                    # Count DE genes
+                    # Count DE genes (use lfc_mean for consistency)
+                    lfc_col = "lfc_mean" if "lfc_mean" in de_df.columns else "lfc"
                     n_de = de_df["is_de"].sum()
-                    n_up = ((de_df["is_de"]) & (de_df["lfc"] > 0)).sum()
-                    n_down = ((de_df["is_de"]) & (de_df["lfc"] < 0)).sum()
+                    n_up = ((de_df["is_de"]) & (de_df[lfc_col] > 0)).sum()
+                    n_down = ((de_df["is_de"]) & (de_df[lfc_col] < 0)).sum()
 
                     log.info(f"      DE genes: {n_de} (up: {n_up}, down: {n_down})")
 
@@ -1051,8 +1124,8 @@ def run_benchmark_cli(
                         help="Run per-celltype DE detection (requires celltype_major column)")
     parser.add_argument("--celltype-major-key", type=str, default="celltype_major",
                         help="Column name for harmonized cell types")
-    parser.add_argument("--metrics", action="store_true",
-                        help="Compute scib-metrics for latent space evaluation")
+    parser.add_argument("--no-metrics", action="store_true",
+                        help="Skip scib-metrics computation (enabled by default)")
 
     args = parser.parse_args()
     config = config_cls()
@@ -1068,8 +1141,8 @@ def run_benchmark_cli(
         config.run_per_celltype_de = True
     config.celltype_major_key = args.celltype_major_key
 
-    # Set metrics computation
-    config.compute_metrics = args.metrics
+    # Set metrics computation (enabled by default)
+    config.compute_metrics = not args.no_metrics
 
     # Set data directory from input path
     input_path = Path(args.input)

@@ -1,31 +1,31 @@
 """Differential Expression module for scDistill.
 
-Provides two DE analysis methods:
+Provides two DE analysis methods using trained encoder/decoder models:
 
 1. **pseudobulk** (default): Sample-level pseudobulk DE analysis with proper
    statistical testing. Recommended for most use cases.
 
-2. **bayesian**: Cell-level Bayesian DE (not recommended).
+2. **bayesian**: Bayesian MC Dropout DE with uncertainty quantification.
 
 Example
 -------
->>> from scdistill.de import differential_expression, PseudobulkConfig
->>>
->>> # Default pseudobulk analysis
->>> results = differential_expression(
-...     X_corrected=X,
-...     idx1=healthy_mask,
-...     idx2=disease_mask,
-...     gene_names=genes,
-...     sample_labels=samples,
+>>> # Using Distiller's wrapper (recommended)
+>>> de_results = model.differential_expression(
+...     groupby="condition",
+...     group1="treated",
+...     group2="control",
+...     sample_key="patient_id",
 ... )
->>>
->>> # With custom config
+
+>>> # Direct API with config objects
+>>> from scdistill.de import differential_expression, PseudobulkConfig
 >>> results = differential_expression(
-...     X_corrected=X,
-...     idx1=healthy_mask,
-...     idx2=disease_mask,
+...     idx1=treated_idx,
+...     idx2=control_idx,
 ...     gene_names=genes,
+...     encoder=model.encoder,
+...     decoder=model.decoder,
+...     X_input=X_input,
 ...     sample_labels=samples,
 ...     how=PseudobulkConfig(method='deseq2'),
 ... )

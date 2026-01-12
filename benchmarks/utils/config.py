@@ -45,8 +45,6 @@ class BenchmarkConfigBase:
         Number of hidden layers.
     n_latent : int, default=50
         Latent dimension.
-    lfc_threshold : float, default=0.25
-        Log2 fold-change threshold for DE detection.
     fdr_threshold : float, default=0.05
         FDR threshold for DE detection.
     use_cache : bool, default=True
@@ -90,8 +88,8 @@ class BenchmarkConfigBase:
     pca_method: str = "standard"  # "standard" or "pearson_residuals"
 
     # DE detection
-    lfc_threshold: float = 0.25
     fdr_threshold: float = 0.05
+    lfc_threshold: float = 0.20  # Minimum |LFC| for DE calling
     min_cells_per_sample: int = 5
 
     # Per-celltype DE detection
@@ -108,7 +106,7 @@ class BenchmarkConfigBase:
     # Computation
     n_jobs: int = 4
     random_seed: int = 42
-    compute_metrics: bool = False  # scib-metrics computation (disabled by default)
+    compute_metrics: bool = True  # scib-metrics computation (enabled by default)
 
     # Methods to run (default empty, override in subclass)
     methods: List[str] = field(default_factory=list)

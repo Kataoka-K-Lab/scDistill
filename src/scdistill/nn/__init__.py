@@ -19,6 +19,7 @@ from .training import (
     train_encoder,
     train_decoder,
 )
+from .inference import get_corrected_expression
 
 __all__ = [
     # Core modules
@@ -31,4 +32,6 @@ __all__ = [
     "nb_nll",
     "train_encoder",
     "train_decoder",
+    # Inference functions
+    "get_corrected_expression",
 ]
