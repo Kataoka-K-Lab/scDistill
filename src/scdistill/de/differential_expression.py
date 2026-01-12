@@ -410,10 +410,11 @@ def differential_expression_bayesian(
     pop_A = np.mean(samples_A, axis=1)  # (n_samples, n_genes)
     pop_B = np.mean(samples_B, axis=1)
 
-    # Compute LFC
+    # Compute LFC: log2(group1 / group2) = log2(pop_A / pop_B)
+    # Positive LFC = higher in group1, negative = higher in group2
     logger.info("[3/4] Computing log fold-change...")
     eps = 1e-8
-    lfc_samples = np.log2(np.maximum(pop_B, eps) + eps) - np.log2(np.maximum(pop_A, eps) + eps)
+    lfc_samples = np.log2(np.maximum(pop_A, eps) + eps) - np.log2(np.maximum(pop_B, eps) + eps)
     lfc_mean = np.mean(lfc_samples, axis=0)
     lfc_std = np.std(lfc_samples, axis=0)
 

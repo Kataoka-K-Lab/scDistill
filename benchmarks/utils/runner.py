@@ -221,7 +221,11 @@ class BenchmarkRunner:
             )
         wrapper_cls = self.wrappers[method_name.lower()]
 
-        wrapper_instance = wrapper_cls()
+        # Create wrapper instance with method-specific options
+        if method_name.lower() == "scdistill":
+            wrapper_instance = wrapper_cls(pca_method=self.config.pca_method)
+        else:
+            wrapper_instance = wrapper_cls()
         adata_prep = prepare_adata(adata, method=method_name)
 
         cache_dir = self.config.get_model_cache_dir(method_name)
@@ -287,8 +291,8 @@ class BenchmarkRunner:
         # Compute and save UMAP
         self._save_umap(adata_corrected, wrapper_instance, method_name, method_dir)
 
-        # Latent space evaluation (scib-metrics)
-        if run_latent:
+        # Latent space evaluation (scib-metrics) - only if enabled
+        if run_latent and self.config.compute_metrics:
             log.info(f"  Evaluating latent space (scib-metrics)...")
             try:
                 if "X_emb" not in adata_prep.obsm:
@@ -326,8 +330,25 @@ class BenchmarkRunner:
                     )
                     result.update(de_metrics)
 
+                    # Save raw DE results to CSV
+                    de_output_path = method_dir / "de_results.csv"
+                    de_df.to_csv(de_output_path, index=False)
+                    log.info(f"  Saved DE results to {de_output_path}")
+
             except Exception as e:
                 log.warning(f"  DE evaluation failed: {e}", exc_info=True)
+
+        # Per-celltype DE detection (for real data without ground truth)
+        if self.config.run_per_celltype_de and wrapper_instance.has_native_de:
+            try:
+                self._run_per_celltype_de(
+                    wrapper=wrapper_instance,
+                    adata=adata_prep,
+                    adata_corrected=adata_corrected,
+                    method_dir=method_dir,
+                )
+            except Exception as e:
+                log.warning(f"  Per-celltype DE failed: {e}", exc_info=True)
 
         # Save per-method metrics
         self._save_method_metrics(result, method_dir)
@@ -447,9 +468,15 @@ class BenchmarkRunner:
                     title=f"{method_name} ({umap_name}) - Batch",
                 )
 
+                # Use celltype_major_key if available (for harmonized labels)
+                celltype_col = self.config.celltype_key
+                if (self.config.run_per_celltype_de and
+                    self.config.celltype_major_key in adata.obs.columns):
+                    celltype_col = self.config.celltype_major_key
+
                 sc.pl.umap(
                     adata,
-                    color=self.config.celltype_key,
+                    color=celltype_col,
                     ax=axes[1],
                     show=False,
                     title=f"{method_name} ({umap_name}) - Cell Type",
@@ -471,6 +498,10 @@ class BenchmarkRunner:
                 )
                 umap_df[self.config.batch_key] = adata.obs[self.config.batch_key].values
                 umap_df[self.config.celltype_key] = adata.obs[self.config.celltype_key].values
+                # Also save harmonized cell type if available
+                if (self.config.run_per_celltype_de and
+                    self.config.celltype_major_key in adata.obs.columns):
+                    umap_df[self.config.celltype_major_key] = adata.obs[self.config.celltype_major_key].values
                 if self.config.condition_key and self.config.condition_key in adata.obs.columns:
                     umap_df[self.config.condition_key] = adata.obs[self.config.condition_key].values
                 umap_df.to_csv(umap_csv_path)
@@ -563,16 +594,19 @@ class BenchmarkRunner:
         adata: AnnData,
         group1: str,
         group2: str,
+        idx: Optional[np.ndarray] = None,
     ) -> pd.DataFrame:
         """Run scDistill's Bayesian DE analysis with MC Dropout."""
         log = self.logger
 
         # Call scDistill's Bayesian DE analysis (default is Bayesian)
+        # Pass idx for per-celltype DE (subset of cells)
         de_df = wrapper.model.differential_expression(
             groupby=self.config.condition_key,
             group1=group1,
             group2=group2,
             fdr_threshold=self.config.fdr_threshold,
+            idx=idx,
         )
 
         # scDistill uses lfc_mean, already has is_de from FDR control
@@ -583,11 +617,15 @@ class BenchmarkRunner:
         n_de = de_df["is_de"].sum()
         log.info(f"    DE genes detected: {n_de}")
 
-        result_df = pd.DataFrame({
-            "gene": de_df["gene"].values,
-            "lfc": de_df["lfc_mean"].values,
-            "is_de": de_df["is_de"].values,
-        })
+        # Return full DE results with all columns
+        # Add 'lfc' as alias for 'lfc_mean' for backward compatibility
+        result_df = de_df.copy()
+        result_df["lfc"] = result_df["lfc_mean"]
+
+        # Reorder columns: gene first, then lfc, is_de, then rest
+        cols = ["gene", "lfc", "is_de"]
+        other_cols = [c for c in result_df.columns if c not in cols]
+        result_df = result_df[cols + other_cols]
 
         return result_df
 
@@ -620,10 +658,10 @@ class BenchmarkRunner:
         bf_threshold = 3.0
         is_de = de_df["bayes_factor"].values > bf_threshold
 
-        # Compute LFC from scale values: log2(scale2/scale1)
-        # This matches ground truth convention (positive = up in treated/group2)
+        # Compute LFC from scale values: log2(scale1/scale2) = log2(group1/group2)
+        # Positive LFC = higher in group1 (e.g., covid), negative = higher in group2 (e.g., healthy)
         eps = 1e-8
-        lfc = np.log2((de_df["scale2"].values + eps) / (de_df["scale1"].values + eps))
+        lfc = np.log2((de_df["scale1"].values + eps) / (de_df["scale2"].values + eps))
 
         n_de = is_de.sum()
         log.info(f"    DE genes detected: {n_de} (BF > {bf_threshold})")
@@ -763,6 +801,153 @@ class BenchmarkRunner:
 
         return result_df
 
+    def _run_per_celltype_de(
+        self,
+        wrapper: "BatchCorrectionWrapper",
+        adata: AnnData,
+        adata_corrected: AnnData,
+        method_dir: Path,
+    ) -> Dict[str, pd.DataFrame]:
+        """Run per-celltype DE analysis.
+
+        For each major cell type, run DE between conditions (e.g., covid vs healthy).
+        This provides cell type-specific DE genes which are more biologically meaningful.
+
+        Parameters
+        ----------
+        wrapper : BatchCorrectionWrapper
+            Trained model wrapper.
+        adata : AnnData
+            Original data with metadata.
+        adata_corrected : AnnData
+            Batch-corrected data.
+        method_dir : Path
+            Output directory for this method.
+
+        Returns
+        -------
+        Dict[str, pd.DataFrame]
+            Dictionary mapping cell type -> DE results DataFrame.
+        """
+        log = self.logger
+        celltype_key = self.config.celltype_major_key
+        condition_key = self.config.condition_key
+        major_celltypes = self.config.major_celltypes
+        min_cells = self.config.min_cells_per_celltype
+
+        # Check if celltype_major column exists
+        if celltype_key not in adata.obs.columns:
+            log.warning(f"  Column '{celltype_key}' not found. Skipping per-celltype DE.")
+            return {}
+
+        # Get condition groups
+        conditions = adata.obs[condition_key].unique()
+        if len(conditions) != 2:
+            log.warning(f"  Expected 2 conditions, found {len(conditions)}. Skipping per-celltype DE.")
+            return {}
+        group1, group2 = sorted(conditions)
+
+        log.info(f"  Running per-celltype DE ({group1} vs {group2})...")
+        log.info(f"    Cell types: {major_celltypes}")
+
+        # Create output directory for per-celltype DE
+        de_dir = method_dir / "de_per_celltype"
+        de_dir.mkdir(parents=True, exist_ok=True)
+
+        de_results = {}
+        summary_rows = []
+
+        for celltype in major_celltypes:
+            # Subset to this cell type
+            mask = adata.obs[celltype_key] == celltype
+            n_cells = mask.sum()
+
+            if n_cells == 0:
+                log.info(f"    [{celltype}] No cells found, skipping")
+                continue
+
+            # Check minimum cells per condition
+            n_g1 = ((adata.obs[celltype_key] == celltype) & (adata.obs[condition_key] == group1)).sum()
+            n_g2 = ((adata.obs[celltype_key] == celltype) & (adata.obs[condition_key] == group2)).sum()
+
+            if n_g1 < min_cells or n_g2 < min_cells:
+                log.info(f"    [{celltype}] Insufficient cells ({n_g1}/{n_g2}), skipping")
+                continue
+
+            log.info(f"    [{celltype}] {n_cells} cells ({n_g1} {group1}, {n_g2} {group2})")
+
+            try:
+                # Subset data
+                adata_ct = adata[mask].copy()
+                adata_corrected_ct = adata_corrected[mask].copy() if adata_corrected is not None else None
+
+                # Get cell indices for this cell type (for scDistill)
+                cell_idx = np.where(mask)[0]
+
+                # Run DE for this cell type
+                de_method = wrapper.de_method
+
+                if de_method == "scdistill_bayesian":
+                    # Pass cell indices to scDistill for proper subsetting
+                    de_df = self._run_scdistill_bayesian_de(wrapper, adata_ct, group1, group2, idx=cell_idx)
+                elif de_method == "scvi_native":
+                    de_df = self._run_scvi_native_de(wrapper, adata_ct, group1, group2)
+                elif de_method == "scdisinfact_native":
+                    de_df = self._run_scdisinfact_native_de(wrapper, adata_ct, group1, group2)
+                elif de_method == "pseudobulk":
+                    de_df = self._run_pseudobulk_de(wrapper, adata_ct, adata_corrected_ct, group1, group2)
+                else:
+                    log.warning(f"    Unknown DE method: {de_method}")
+                    continue
+
+                if len(de_df) > 0:
+                    # Count DE genes
+                    n_de = de_df["is_de"].sum()
+                    n_up = ((de_df["is_de"]) & (de_df["lfc"] > 0)).sum()
+                    n_down = ((de_df["is_de"]) & (de_df["lfc"] < 0)).sum()
+
+                    log.info(f"      DE genes: {n_de} (up: {n_up}, down: {n_down})")
+
+                    # Add celltype column
+                    de_df["celltype"] = celltype
+
+                    # Save per-celltype DE results
+                    output_path = de_dir / f"de_{celltype}.csv"
+                    de_df.to_csv(output_path, index=False)
+
+                    de_results[celltype] = de_df
+
+                    # Summary row
+                    summary_rows.append({
+                        "celltype": celltype,
+                        "n_cells": n_cells,
+                        f"n_{group1}": n_g1,
+                        f"n_{group2}": n_g2,
+                        "n_de": n_de,
+                        "n_up": n_up,
+                        "n_down": n_down,
+                    })
+
+            except Exception as e:
+                log.warning(f"    [{celltype}] DE failed: {e}")
+                continue
+
+        # Save summary
+        if summary_rows:
+            summary_df = pd.DataFrame(summary_rows)
+            summary_path = de_dir / "de_summary.csv"
+            summary_df.to_csv(summary_path, index=False)
+            log.info(f"  Saved per-celltype DE summary to {summary_path}")
+
+            # Also save combined DE results
+            if de_results:
+                combined_df = pd.concat(de_results.values(), ignore_index=True)
+                combined_path = de_dir / "de_combined.csv"
+                combined_df.to_csv(combined_path, index=False)
+                log.info(f"  Saved combined per-celltype DE to {combined_path}")
+
+        return de_results
+
     def _save_results(self, results_df: pd.DataFrame) -> None:
         """Save results to disk."""
         log = self.logger
@@ -859,12 +1044,32 @@ def run_benchmark_cli(
                         help="Comma-separated list of methods to run")
     parser.add_argument("--force-rerun", action="store_true",
                         help="Force retraining all models (ignore cache)")
+    parser.add_argument("--pca-method", type=str, default="standard",
+                        choices=["standard", "pearson_residuals"],
+                        help="PCA method for scDistill (standard or pearson_residuals)")
+    parser.add_argument("--per-celltype-de", action="store_true",
+                        help="Run per-celltype DE detection (requires celltype_major column)")
+    parser.add_argument("--celltype-major-key", type=str, default="celltype_major",
+                        help="Column name for harmonized cell types")
+    parser.add_argument("--metrics", action="store_true",
+                        help="Compute scib-metrics for latent space evaluation")
 
     args = parser.parse_args()
     config = config_cls()
 
     # Set output directory
     config.results_dir = Path(args.output_dir)
+
+    # Set PCA method for scDistill
+    config.pca_method = args.pca_method
+
+    # Set per-celltype DE options
+    if args.per_celltype_de:
+        config.run_per_celltype_de = True
+    config.celltype_major_key = args.celltype_major_key
+
+    # Set metrics computation
+    config.compute_metrics = args.metrics
 
     # Set data directory from input path
     input_path = Path(args.input)

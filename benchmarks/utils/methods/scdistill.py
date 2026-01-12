@@ -33,6 +33,8 @@ class scDistillWrapper(BatchCorrectionWrapper):
         Training epochs per phase.
     teacher_method : str, default="harmony"
         Teacher method for batch correction.
+    pca_method : str, default="standard"
+        PCA method: 'standard' or 'pearson_residuals'.
     """
 
     def __init__(
@@ -42,6 +44,7 @@ class scDistillWrapper(BatchCorrectionWrapper):
         n_latent: int = 50,
         n_epochs: int = 100,
         teacher_method: str = "harmony",
+        pca_method: str = "standard",
         **kwargs,
     ):
         super().__init__(
@@ -57,6 +60,7 @@ class scDistillWrapper(BatchCorrectionWrapper):
         self.n_latent = n_latent
         self.n_epochs = n_epochs
         self.teacher_method = teacher_method
+        self.pca_method = pca_method
 
     def train(
         self,
@@ -87,9 +91,10 @@ class scDistillWrapper(BatchCorrectionWrapper):
             n_hidden=self.n_hidden,
             n_layers=self.n_layers,
             n_latent=self.n_latent,
+            pca_method=self.pca_method,
         )
 
-        logger.info(f"  Training scDistill (n_latent={self.n_latent}, epochs={self.n_epochs}x2)...")
+        logger.info(f"  Training scDistill (n_latent={self.n_latent}, pca={self.pca_method}, epochs={self.n_epochs}x2)...")
         self.model.train(
             n_epochs_encoder=self.n_epochs,
             n_epochs_decoder=self.n_epochs,

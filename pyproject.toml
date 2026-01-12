@@ -73,3 +73,8 @@ include = [
     "README.md",
     "LICENSE",
 ]
+
+[dependency-groups]
+dev = [
+    "scrublet>=0.2.3",
+]

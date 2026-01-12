@@ -4,27 +4,18 @@ Teachers are batch correction methods that operate in PCA/latent space.
 Their corrected embeddings serve as teaching signals for the MLP student.
 
 Available Teachers:
-- HarmonyTeacher: Harmony with covariate protection (default, needs_normalization=False)
-- CombatTeacher: ComBat batch correction (needs_normalization=False)
-- ScanoramaTeacher: Scanorama integration (needs_normalization=False)
-- FastMNNTeacher: fastMNN batch correction (requires: R, batchelor, needs_normalization=True)
-- LIGERTeacher: LIGER integration (requires: R, rliger, needs_normalization=True)
-- SymphonyTeacher: Symphony reference-based (requires: R, symphony, needs_normalization=False)
-
-Each teacher has a `needs_normalization` property indicating whether its embeddings
-need to be normalized before distillation (due to small-scale output).
+- HarmonyTeacher: Harmony batch correction (harmonypy)
+- CombatTeacher: ComBat batch correction
+- ScanoramaTeacher: Scanorama integration
+- FastMNNTeacher: fastMNN batch correction (requires R)
+- LIGERTeacher: LIGER integration (requires R)
+- SymphonyTeacher: Symphony reference-based (requires R)
 
 Example
 -------
->>> from scdistill.teachers import HarmonyTeacher, FastMNNTeacher, LIGERTeacher
->>>
->>> # Harmony (normal scale, no normalization needed)
+>>> from scdistill.teachers import HarmonyTeacher, CombatTeacher
 >>> teacher = HarmonyTeacher(theta=2.0)
->>> print(teacher.needs_normalization)  # False
->>>
->>> # fastMNN (small scale, normalization needed)
->>> teacher = FastMNNTeacher()
->>> print(teacher.needs_normalization)  # True
+>>> Z_corrected = teacher.fit_transform(X_pca, batch_labels)
 """
 
 from .base import (
@@ -66,9 +57,9 @@ __all__ = [
 TEACHER_REGISTRY = {
     "Harmony": {
         "class": HarmonyTeacher,
-        "kwargs": {"theta": 2.0, "covariate_key": "condition"},
+        "kwargs": {"theta": 2.0},  # No covariate_key by default → uses standard harmonypy
         "requires_r": False,
-        "description": "Harmony with covariate protection",
+        "description": "Harmony batch correction (standard harmonypy)",
     },
     "ComBat": {
         "class": CombatTeacher,

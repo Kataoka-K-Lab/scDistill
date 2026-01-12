@@ -87,11 +87,20 @@ class BenchmarkConfigBase:
     n_hidden: int = 128
     n_layers: int = 2
     n_latent: int = 50
+    pca_method: str = "standard"  # "standard" or "pearson_residuals"
 
     # DE detection
     lfc_threshold: float = 0.25
     fdr_threshold: float = 0.05
     min_cells_per_sample: int = 5
+
+    # Per-celltype DE detection
+    run_per_celltype_de: bool = False
+    celltype_major_key: str = "celltype_major"  # Column with harmonized cell types
+    major_celltypes: List[str] = field(default_factory=lambda: [
+        "Monocyte", "CD8_T", "NK", "CD4_T", "B"
+    ])
+    min_cells_per_celltype: int = 50  # Minimum cells per celltype x condition
 
     # Caching
     use_cache: bool = True
@@ -99,6 +108,7 @@ class BenchmarkConfigBase:
     # Computation
     n_jobs: int = 4
     random_seed: int = 42
+    compute_metrics: bool = False  # scib-metrics computation (disabled by default)
 
     # Methods to run (default empty, override in subclass)
     methods: List[str] = field(default_factory=list)

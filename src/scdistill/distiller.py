@@ -1,9 +1,9 @@
-"""scDistill: 3-Step batch correction via knowledge distillation.
+"""scDistill: Two-phase batch correction via knowledge distillation.
 
 Architecture:
-    Step 1: PCA + Teacher (Harmony) → Z* (batch-corrected teacher signal)
-    Step 2: Train Encoder: X → Z* (Encoder Distillation)
-    Step 3: Train Decoder: Z* → X (Decoder Training)
+    Phase 1: PCA + Teacher (Harmony) → Z* (batch-corrected teacher signal)
+    Phase 2a: Train Encoder: X → Z*
+    Phase 2b: Train Decoder: Z* → X (with batch conditioning)
 
 Example
 -------
@@ -33,19 +33,18 @@ logger = logging.getLogger(__name__)
 from .nn.decoder import Decoder
 from .nn.training import (
     get_device,
-    train_step3_encoder,
-    train_step4_decoder,
+    train_encoder,
+    train_decoder,
 )
 from .teachers.base import BaseTeacher
 from .teachers import HarmonyTeacher
 
 
 class Distiller:
-    """3-Step batch correction via knowledge distillation.
+    """Two-phase batch correction via knowledge distillation.
 
-    Step 1: PCA + Teacher (Harmony) to get batch-corrected Z*
-    Step 2: Train student Encoder to distill X → Z*
-    Step 3: Train student Decoder Z* → X
+    Phase 1: PCA + Teacher (Harmony) to get batch-corrected Z*
+    Phase 2: Train Encoder (X → Z*) and Decoder (Z* → X)
 
     Parameters
     ----------
@@ -66,6 +65,16 @@ class Distiller:
         Dropout rate.
     device : str, default='auto'
         Device for training ('auto', 'cuda', 'mps', 'cpu').
+    pca_method : str, default='standard'
+        PCA method: 'standard' (log2CPM+1 → PCA) or 'pearson_residuals'
+        (Pearson residuals normalization → PCA, better for count data).
+    use_batch_conditioning : bool, default=True
+        If True, use conditional decoder that takes batch information as input.
+        This allows proper batch correction at inference time by specifying
+        target_batch. Recommended for most use cases.
+    n_batch_embedding : int, default=10
+        Dimension of batch embedding in decoder. Uses nn.Embedding for
+        scalability when n_batches is large (atlas integration scenarios).
 
     Examples
     --------
@@ -81,6 +90,9 @@ class Distiller:
     >>> from scdistill.teachers import HarmonyTeacher
     >>> teacher = HarmonyTeacher(theta=1.5, covariate_key="condition")
     >>> model = Distiller(adata, batch_key="batch", teacher=teacher)
+
+    >>> # Use Pearson Residuals PCA (better for ZINB/count data)
+    >>> model = Distiller(adata, batch_key="batch", pca_method="pearson_residuals")
     """
 
     def __init__(
@@ -93,6 +105,9 @@ class Distiller:
         n_layers: int = 2,
         dropout: float = 0.1,
         device: str = 'auto',
+        pca_method: Literal["standard", "pearson_residuals"] = "standard",
+        use_batch_conditioning: bool = True,
+        n_batch_embedding: int = 10,
     ):
         if batch_key not in adata.obs:
             raise ValueError(f"batch_key '{batch_key}' not in adata.obs")
@@ -103,6 +118,9 @@ class Distiller:
         self.n_hidden = n_hidden
         self.n_layers = n_layers
         self.dropout = dropout
+        self.pca_method = pca_method
+        self.use_batch_conditioning = use_batch_conditioning
+        self.n_batch_embedding = n_batch_embedding
 
         # Initialize teacher (default: HarmonyTeacher)
         self.teacher = teacher if teacher is not None else HarmonyTeacher()
@@ -174,7 +192,7 @@ class Distiller:
         batch_labels: np.ndarray,
         verbose: bool = True,
     ) -> np.ndarray:
-        """Step 2: Apply Teacher to get Z*."""
+        """Apply Teacher to get Z*."""
         # Convert batch labels to string for compatibility
         batch_str = np.array([f"batch_{b}" for b in batch_labels])
 
@@ -205,9 +223,9 @@ class Distiller:
         Parameters
         ----------
         n_epochs_encoder : int, default=100
-            Epochs for Step 2 (Encoder Distillation).
+            Epochs for encoder training.
         n_epochs_decoder : int, default=100
-            Epochs for Step 3 (Decoder Training).
+            Epochs for decoder training.
         lr : float, default=1e-3
             Learning rate.
         batch_size : int, default=512
@@ -241,20 +259,37 @@ class Distiller:
             logger.info(f"  Sparse: {is_sparse}")
             logger.info(f"  Device: {self.device}")
 
-        # === Step 1: PCA + Teacher (Harmony) ===
+        # === Phase 1: PCA + Teacher (Harmony) ===
         if verbose:
             logger.info("=" * 60)
-            logger.info("Step 1: Computing PCA and applying Teacher")
+            logger.info("Phase 1: Computing PCA and applying Teacher")
             logger.info("=" * 60)
+            logger.info(f"  PCA method: {self.pca_method}")
 
-        # Compute PCA on normalized data
-        from sklearn.decomposition import PCA
-        X_dense = self._to_dense(self._X_input)
-        pca = PCA(n_components=self.n_latent, random_state=42)
-        Z_pca = pca.fit_transform(X_dense)
+        # Compute PCA (standard or Pearson residuals)
+        if self.pca_method == "pearson_residuals":
+            # Pearson Residuals PCA (better for count data)
+            import scanpy as sc
+            adata_tmp = self.adata.copy()
+            # Ensure we have raw counts
+            if 'counts' in adata_tmp.layers:
+                adata_tmp.X = adata_tmp.layers['counts']
+            # Normalize using Pearson residuals
+            sc.experimental.pp.normalize_pearson_residuals(adata_tmp)
+            # PCA on Pearson residuals
+            sc.pp.pca(adata_tmp, n_comps=self.n_latent, random_state=42)
+            Z_pca = adata_tmp.obsm['X_pca']
+            var_explained = adata_tmp.uns['pca']['variance_ratio'].sum()
+        else:
+            # Standard PCA on log2(CPM+1) normalized data
+            from sklearn.decomposition import PCA
+            X_dense = self._to_dense(self._X_input)
+            pca = PCA(n_components=self.n_latent, random_state=42)
+            Z_pca = pca.fit_transform(X_dense)
+            var_explained = pca.explained_variance_ratio_.sum()
 
         if verbose:
-            logger.info(f"  PCA variance explained: {pca.explained_variance_ratio_.sum():.3f}")
+            logger.info(f"  PCA variance explained: {var_explained:.3f}")
             logger.info(f"  Z_pca shape: {Z_pca.shape}")
 
         # Apply Teacher (Harmony) to PCA
@@ -263,21 +298,30 @@ class Distiller:
 
         Z_harmony = self._apply_teacher(Z_pca, self._batch_labels, verbose=verbose)
 
-        # Apply LayerNorm-style normalization to Z_teacher
+        # Apply per-sample LayerNorm-style normalization to Z_teacher
         # This matches the encoder's LayerNorm output format
         eps = 1e-5
         Z_mean = Z_harmony.mean(axis=1, keepdims=True)
         Z_std = Z_harmony.std(axis=1, keepdims=True)
         self._Z_teacher = (Z_harmony - Z_mean) / (Z_std + eps)
 
+        # Update n_latent to match teacher output dimension
+        # Some teachers (Symphony, LIGER) may output different dimensions
+        actual_latent_dim = self._Z_teacher.shape[1]
+        if actual_latent_dim != self.n_latent:
+            if verbose:
+                logger.info(f"  Teacher output dim ({actual_latent_dim}) differs from n_latent ({self.n_latent})")
+                logger.info(f"  Adjusting n_latent to {actual_latent_dim}")
+            self.n_latent = actual_latent_dim
+
         if verbose:
             logger.info(f"  Z* shape: {self._Z_teacher.shape}")
-            logger.info(f"  Z* normalized (LayerNorm-style): mean={self._Z_teacher.mean():.4f}, std={self._Z_teacher.std():.4f}")
+            logger.info(f"  Z* mean={self._Z_teacher.mean():.4f}, std={self._Z_teacher.std():.4f}")
 
-        # === Step 2: Encoder Distillation ===
+        # === Phase 2a: Encoder Training ===
         if verbose:
             logger.info("=" * 60)
-            logger.info("Step 2: Encoder Distillation (X → Z*)")
+            logger.info("Phase 2a: Encoder Training (X → Z*)")
             logger.info("=" * 60)
 
         self.encoder = Encoder(
@@ -288,7 +332,7 @@ class Distiller:
             dropout=self.dropout,
         )
 
-        history_step3 = train_step3_encoder(
+        history_encoder = train_encoder(
             encoder=self.encoder,
             X_norm=self._X_input,
             Z_teacher=self._Z_teacher,
@@ -301,27 +345,32 @@ class Distiller:
             patience=patience,
         )
 
-        # === Step 3: Decoder Training ===
+        # === Phase 2b: Decoder Training ===
         if verbose:
             logger.info("=" * 60)
-            logger.info("Step 3: Decoder Training (Z* → X)")
+            logger.info("Phase 2b: Decoder Training (Z* → X)")
             logger.info("=" * 60)
 
-        # Create NEW decoder (not reusing decoder_pre!)
+        # Create NEW decoder with batch conditioning
+        n_batches = len(np.unique(self._batch_labels))
         self.decoder = Decoder(
             n_latent=self.n_latent,
             n_output=n_genes,
             n_hidden=self.n_hidden,
             n_layers=self.n_layers,
             dropout=self.dropout,
+            n_batches=n_batches,
+            n_batch_embedding=self.n_batch_embedding,
+            use_batch_conditioning=self.use_batch_conditioning,
         )
 
-        history_step4 = train_step4_decoder(
+        history_decoder = train_decoder(
             encoder=self.encoder,
             decoder=self.decoder,
             X_norm=self._X_input,
             X_counts=self._X_counts,
             library_size=self._library_size,
+            batch_labels=self._batch_labels if self.use_batch_conditioning else None,
             n_epochs=n_epochs_decoder,
             batch_size=batch_size,
             lr=lr,
@@ -333,8 +382,8 @@ class Distiller:
 
         # Store history
         self.history = {
-            'step2_encoder': history_step3,
-            'step3_decoder': history_step4,
+            'encoder': history_encoder,
+            'decoder': history_decoder,
         }
         self.is_trained = True
 
@@ -342,11 +391,11 @@ class Distiller:
             logger.info("=" * 60)
             logger.info("Training Complete!")
             logger.info("=" * 60)
-            logger.info(f"  Step 2 final loss: {history_step3['loss'][-1]:.4f}")
-            logger.info(f"  Step 3 final loss: {history_step4['loss'][-1]:.4f}")
+            logger.info(f"  Encoder final loss: {history_encoder['loss'][-1]:.4f}")
+            logger.info(f"  Decoder final loss: {history_decoder['loss'][-1]:.4f}")
 
     def get_teacher_representation(self) -> np.ndarray:
-        """Get Z* (Teacher-corrected latent from Step 2)."""
+        """Get Z* (Teacher-corrected latent from Phase 1)."""
         if self._Z_teacher is None:
             raise ValueError("Model not trained. Run train() first.")
         return self._Z_teacher.copy()
@@ -402,6 +451,7 @@ class Distiller:
         genes: Optional[List[str]] = None,
         return_scale: Literal["log_cpm", "cpm", "rho"] = "log_cpm",
         batch_size: int = 2048,
+        target_batch: Optional[int] = None,
     ) -> np.ndarray:
         """Get batch-corrected expression from Decoder.
 
@@ -415,6 +465,10 @@ class Distiller:
             Output scale: "log_cpm", "cpm", or "rho".
         batch_size : int, default=2048
             Batch size for inference.
+        target_batch : int, optional
+            Target batch index for correction. If None, uses first batch (0).
+            All cells will be decoded as if they belong to this batch,
+            effectively removing batch effects.
 
         Returns
         -------
@@ -428,6 +482,10 @@ class Distiller:
         self.decoder.to(self.device)
         self.encoder.eval()
         self.decoder.eval()
+
+        # Default target batch
+        if target_batch is None:
+            target_batch = 0
 
         if cell_idx is None:
             X_input = self._X_input
@@ -443,9 +501,17 @@ class Distiller:
             X_batch = self._to_dense(X_input[i:end_idx])
             X_tensor = torch.FloatTensor(X_batch).to(self.device)
 
+            # Create batch override tensor (all cells use target_batch)
+            if self.use_batch_conditioning:
+                batch_override = torch.full(
+                    (X_tensor.shape[0],), target_batch, dtype=torch.long, device=self.device
+                )
+            else:
+                batch_override = None
+
             with torch.no_grad():
                 Z = self.encoder(X_tensor)
-                rho = self.decoder.get_rho(Z)
+                rho = self.decoder.get_rho(Z, batch=batch_override)
             rho_list.append(rho.cpu().numpy())
 
         rho_np = np.vstack(rho_list)
@@ -480,53 +546,97 @@ class Distiller:
         delta: Optional[float] = None,
         fdr_threshold: float = 0.05,
         batch_size: int = 512,
+        idx: Optional[np.ndarray] = None,
     ) -> pd.DataFrame:
         """Bayesian differential expression analysis using MC Dropout.
+
+        Computes log2 fold change (LFC) as: LFC = log2(group1 / group2).
+        **group2 is the reference (baseline) group.**
+
+        - Positive LFC: gene is up-regulated in group1 (higher than group2)
+        - Negative LFC: gene is down-regulated in group1 (lower than group2)
 
         Parameters
         ----------
         groupby : str, default="condition"
             Column in adata.obs to group cells.
         group1 : str, optional
-            First group name. Auto-detected if not provided.
+            Target group for comparison (numerator in fold change).
+            Auto-detected if not provided.
         group2 : str, optional
-            Second group name. Auto-detected if not provided.
+            Reference/baseline group (denominator in fold change).
+            Auto-detected if not provided.
         n_samples : int, default=100
-            Number of posterior samples.
+            Number of posterior samples for MC Dropout.
         delta : float, optional
-            LFC threshold for DE. Auto-estimated if not provided.
+            LFC threshold for DE calling. Auto-estimated via GMM if not provided.
         fdr_threshold : float, default=0.05
             FDR threshold for DE calling.
         batch_size : int, default=512
             Batch size for processing.
+        idx : np.ndarray, optional
+            Cell indices to use for DE analysis. If None, uses all cells.
+            Useful for per-celltype DE analysis.
 
         Returns
         -------
         results : pd.DataFrame
-            DE results with columns: gene, lfc_mean, lfc_std, proba_de, is_de, etc.
+            DE results sorted by proba_de (descending). Columns:
+            - gene: gene name
+            - lfc_mean: mean LFC (log2(group1/group2))
+            - lfc_std: standard deviation of LFC
+            - lfc_median: median LFC
+            - lfc_ci_low, lfc_ci_high: 95% credible interval
+            - proba_de: posterior probability of being DE
+            - is_de: boolean DE call (FDR-controlled)
+            - delta: LFC threshold used
+            - scale1, scale2: mean expression rates for each group
+            - direction: "up" (group1 > group2), "down" (group1 < group2), or "none"
+
+        Examples
+        --------
+        >>> # Compare treated vs control (control as reference)
+        >>> de_results = model.differential_expression(
+        ...     groupby="condition",
+        ...     group1="treated",   # numerator
+        ...     group2="control",   # denominator (reference)
+        ... )
+        >>> # Positive LFC means higher in treated than control
         """
         if not self.is_trained:
             raise ValueError("Model not trained. Run train() first.")
 
-        group_labels = self.adata.obs[groupby].values
+        # If idx is provided, subset to those cells
+        if idx is not None:
+            group_labels = self.adata.obs[groupby].values[idx]
+        else:
+            group_labels = self.adata.obs[groupby].values
+            idx = np.arange(len(self.adata))
         if group1 is None or group2 is None:
             unique_groups = np.unique(group_labels)
             if len(unique_groups) != 2:
                 raise ValueError(f"Expected 2 groups, got {len(unique_groups)}")
             group1, group2 = unique_groups[0], unique_groups[1]
 
+        # Create masks within the subset
         mask1 = group_labels == group1
         mask2 = group_labels == group2
 
+        # Get original indices for each group
+        indices1 = idx[mask1]
+        indices2 = idx[mask2]
+
+        # Use same target_batch for both groups to ensure fair comparison
         scales1 = self._sample_posterior_rates(
-            np.where(mask1)[0], n_samples, batch_size
+            indices1, n_samples, batch_size, target_batch=0
         )
         scales2 = self._sample_posterior_rates(
-            np.where(mask2)[0], n_samples, batch_size
+            indices2, n_samples, batch_size, target_batch=0
         )
 
+        # LFC: log2(group1 / group2) - positive = higher in group1
         eps = 1e-8
-        lfc_samples = np.log2(scales2 + eps) - np.log2(scales1 + eps)
+        lfc_samples = np.log2(scales1 + eps) - np.log2(scales2 + eps)
 
         lfc_mean = lfc_samples.mean(axis=0)
         lfc_std = lfc_samples.std(axis=0)
@@ -569,6 +679,7 @@ class Distiller:
         indices: np.ndarray,
         n_samples: int,
         batch_size: int,
+        target_batch: Optional[int] = None,
     ) -> np.ndarray:
         """Sample rates from posterior using MC dropout.
 
@@ -580,6 +691,9 @@ class Distiller:
             Number of posterior samples.
         batch_size : int
             Batch size for processing.
+        target_batch : int, optional
+            Target batch index for correction. If None, uses first batch (0).
+            All cells will be decoded as if they belong to this batch.
 
         Returns
         -------
@@ -592,6 +706,10 @@ class Distiller:
         # Enable dropout for MC sampling
         self.encoder.train()
         self.decoder.train()
+
+        # Default target batch
+        if target_batch is None:
+            target_batch = 0
 
         X_subset = self._X_input[indices]
         n_cells = len(indices)
@@ -608,9 +726,17 @@ class Distiller:
                 X_batch = self._to_dense(X_subset[i:end_idx])
                 X_tensor = torch.FloatTensor(X_batch).to(self.device)
 
+                # Create batch override tensor (all cells use target_batch)
+                if self.use_batch_conditioning:
+                    batch_override = torch.full(
+                        (X_tensor.shape[0],), target_batch, dtype=torch.long, device=self.device
+                    )
+                else:
+                    batch_override = None
+
                 with torch.no_grad():
                     z = self.encoder(X_tensor)
-                    rho = self.decoder.get_rho(z)
+                    rho = self.decoder.get_rho(z, batch=batch_override)
 
                 if rho_sum is None:
                     rho_sum = rho.sum(dim=0).cpu().numpy()
@@ -666,6 +792,10 @@ class Distiller:
             'dropout': self.dropout,
             'batch_key': self.batch_key,
             'gene_names': self._gene_names.tolist(),
+            'pca_method': self.pca_method,
+            'use_batch_conditioning': self.use_batch_conditioning,
+            'n_batch_embedding': self.n_batch_embedding,
+            'n_batches': len(np.unique(self._batch_labels)) if self._batch_labels is not None else 1,
         }
         with open(os.path.join(dir_path, 'config.pkl'), 'wb') as f:
             pickle.dump(config, f)
@@ -692,6 +822,11 @@ class Distiller:
             adata.var_names = gene_names
             adata.obs['batch'] = ['A']
 
+        # Get batch conditioning settings (default False for backwards compatibility)
+        use_batch_conditioning = config.get('use_batch_conditioning', False)
+        n_batch_embedding = config.get('n_batch_embedding', 10)
+        n_batches = config.get('n_batches', 1)
+
         instance = cls(
             adata=adata,
             batch_key=config.get('batch_key', 'batch'),
@@ -699,10 +834,14 @@ class Distiller:
             n_hidden=config['n_hidden'],
             n_layers=config['n_layers'],
             dropout=config['dropout'],
+            pca_method=config.get('pca_method', 'standard'),
+            use_batch_conditioning=use_batch_conditioning,
+            n_batch_embedding=n_batch_embedding,
         )
 
         instance._gene_names = gene_names
         instance._X_input, instance._X_counts, instance._library_size = instance._prepare_input_data(adata)
+        instance._batch_labels = pd.Categorical(adata.obs[config.get('batch_key', 'batch')]).codes
 
         instance.encoder = Encoder(
             n_input=n_genes,
@@ -717,6 +856,9 @@ class Distiller:
             n_hidden=config['n_hidden'],
             n_layers=config['n_layers'],
             dropout=config['dropout'],
+            n_batches=n_batches,
+            n_batch_embedding=n_batch_embedding,
+            use_batch_conditioning=use_batch_conditioning,
         )
 
         instance.encoder.load_state_dict(
@@ -727,6 +869,7 @@ class Distiller:
         )
 
         instance._Z_teacher = np.load(os.path.join(dir_path, 'Z_teacher.npy'))
+
         instance.is_trained = True
 
         logger.info(f"Model loaded from {dir_path}")

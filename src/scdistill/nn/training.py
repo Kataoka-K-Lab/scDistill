@@ -1,8 +1,9 @@
-"""3-Step training for scDistill.
+"""Training functions for scDistill.
 
-Step 1: PCA + Teacher (Harmony) → Z*
-Step 2: Encoder Distillation (X → Z*)
-Step 3: Decoder Training (Z* → X)
+Two-phase training:
+  Phase 1: PCA + Teacher (Harmony) → Z* (batch-corrected target)
+  Phase 2a: Encoder Training (X → Z*)
+  Phase 2b: Decoder Training (Z* → X, with batch conditioning)
 """
 
 import os
@@ -145,147 +146,7 @@ def nb_nll(
     return -ll.mean()
 
 
-def train_step1_pretrain(
-    encoder: Encoder,
-    decoder: Decoder,
-    X_norm: Union[np.ndarray, sp.spmatrix],
-    X_counts: Union[np.ndarray, sp.spmatrix],
-    library_size: np.ndarray,
-    n_epochs: int = 100,
-    batch_size: int = 512,
-    lr: float = 1e-3,
-    device: str = 'auto',
-    verbose: bool = True,
-    early_stopping: bool = True,
-    patience: int = 10,
-    num_workers: int = 0,
-) -> Dict[str, list]:
-    """Step 1: Pre-train NB AutoEncoder to learn biological structure.
-
-    X → Encoder → Z → Decoder → X̂
-    Loss = NB_NLL(X, X̂)
-
-    Parameters
-    ----------
-    encoder : Encoder
-        Encoder network (E_pre).
-    decoder : Decoder
-        Decoder network (D_pre).
-    X_norm : array-like
-        Normalized expression (N, G). Can be sparse.
-    X_counts : array-like
-        Raw counts (N, G). Can be sparse.
-    library_size : np.ndarray
-        Library size per cell (N,).
-    n_epochs : int
-        Training epochs.
-    batch_size : int
-        Mini-batch size.
-    lr : float
-        Learning rate.
-    device : str
-        Device ('auto', 'cuda', 'mps', 'cpu').
-    verbose : bool
-        Print progress.
-    early_stopping : bool
-        Enable early stopping.
-    patience : int
-        Epochs to wait.
-    num_workers : int
-        DataLoader workers (0 for main process).
-
-    Returns
-    -------
-    history : Dict
-        Training history.
-    """
-    device = get_device(device)
-
-    encoder = encoder.to(device)
-    decoder = decoder.to(device)
-    encoder.train()
-    decoder.train()
-
-    # Create sparse-aware dataset (data stays on CPU until batching)
-    dataset = SparseAwareDataset(X_norm, X_counts, library_size)
-    loader = torch.utils.data.DataLoader(
-        dataset,
-        batch_size=batch_size,
-        shuffle=True,
-        num_workers=num_workers,
-        pin_memory=(device != 'cpu'),
-    )
-
-    optimizer = torch.optim.Adam(
-        list(encoder.parameters()) + list(decoder.parameters()), lr=lr
-    )
-
-    history = {'epoch': [], 'loss': []}
-    best_loss = float('inf')
-    patience_counter = 0
-    best_encoder_state = None
-    best_decoder_state = None
-
-    if verbose:
-        logger.info("Step 1: Pre-training NB AutoEncoder")
-        logger.info(f"  Epochs: {n_epochs}, LR: {lr}, Device: {device}")
-
-    # Use stderr for tqdm to properly display progress bar
-    epoch_iter = tqdm(range(n_epochs), desc="Step 1", disable=not verbose, file=sys.stderr)
-
-    for epoch in epoch_iter:
-        total_loss = 0.0
-        n_samples = 0
-
-        for x_norm, x_counts, lib_size in loader:
-            # Move batch to device
-            x_norm = x_norm.to(device)
-            x_counts = x_counts.to(device)
-            lib_size = lib_size.to(device).squeeze(-1)  # (batch, 1) -> (batch,)
-
-            optimizer.zero_grad()
-
-            z = encoder(x_norm)
-            mu, theta = decoder.forward_nb(z, lib_size)
-            loss = nb_nll(x_counts, mu, theta)
-
-            loss.backward()
-            optimizer.step()
-
-            total_loss += loss.item() * len(x_norm)
-            n_samples += len(x_norm)
-
-        avg_loss = total_loss / n_samples
-        history['epoch'].append(epoch)
-        history['loss'].append(avg_loss)
-        epoch_iter.set_postfix(loss=f"{avg_loss:.4f}")
-
-        if early_stopping:
-            if avg_loss < best_loss - 1e-4:
-                best_loss = avg_loss
-                patience_counter = 0
-                best_encoder_state = {k: v.cpu().clone() for k, v in encoder.state_dict().items()}
-                best_decoder_state = {k: v.cpu().clone() for k, v in decoder.state_dict().items()}
-            else:
-                patience_counter += 1
-                if patience_counter >= patience:
-                    if verbose:
-                        logger.info(f"  Early stopping at epoch {epoch + 1}")
-                    if best_encoder_state:
-                        encoder.load_state_dict(best_encoder_state)
-                        decoder.load_state_dict(best_decoder_state)
-                    break
-
-    encoder.eval()
-    decoder.eval()
-
-    if verbose:
-        logger.info(f"  Final loss: {history['loss'][-1]:.4f}")
-
-    return history
-
-
-def train_step3_encoder(
+def train_encoder(
     encoder: Encoder,
     X_norm: Union[np.ndarray, sp.spmatrix],
     Z_teacher: np.ndarray,
@@ -298,9 +159,9 @@ def train_step3_encoder(
     patience: int = 10,
     num_workers: int = 0,
 ) -> Dict[str, list]:
-    """Step 3: Train student Encoder to distill Z*.
+    """Train encoder to distill teacher embeddings.
 
-    X → E_student → Ẑ
+    X → Encoder → Ẑ
     Loss = MSE(Ẑ, Z*)
 
     Parameters
@@ -355,11 +216,11 @@ def train_step3_encoder(
     best_state = None
 
     if verbose:
-        logger.info("Step 3: Encoder Distillation (X → Z*)")
+        logger.info("Encoder Training (X → Z*)")
         logger.info(f"  Epochs: {n_epochs}, LR: {lr}, Device: {device}")
 
     # Use stderr for tqdm to properly display progress bar
-    epoch_iter = tqdm(range(n_epochs), desc="Step 3", disable=not verbose, file=sys.stderr)
+    epoch_iter = tqdm(range(n_epochs), desc="Encoder", disable=not verbose, file=sys.stderr)
 
     for epoch in epoch_iter:
         total_loss = 0.0
@@ -407,12 +268,13 @@ def train_step3_encoder(
     return history
 
 
-def train_step4_decoder(
+def train_decoder(
     encoder: Encoder,
     decoder: Decoder,
     X_norm: Union[np.ndarray, sp.spmatrix],
     X_counts: Union[np.ndarray, sp.spmatrix],
     library_size: np.ndarray,
+    batch_labels: Optional[np.ndarray] = None,
     n_epochs: int = 100,
     batch_size: int = 512,
     lr: float = 1e-3,
@@ -422,14 +284,13 @@ def train_step4_decoder(
     patience: int = 10,
     num_workers: int = 0,
 ) -> Dict[str, list]:
-    """Step 4: Train Decoder from scratch with frozen Encoder.
+    """Train decoder with frozen encoder.
 
-    Ẑ → D_student → X̂  (Encoder fixed)
+    Ẑ → Decoder → X̂  (Encoder frozen)
     Loss = NB_NLL(X, X̂)
 
     The Decoder learns to map from batch-corrected Z* space to X.
-    Encoder is frozen (trained in Step 3).
-    Decoder is initialized from scratch (not fine-tuned from D_pre).
+    Encoder is frozen. Decoder is initialized from scratch.
 
     Parameters
     ----------
@@ -443,6 +304,8 @@ def train_step4_decoder(
         Raw counts (N, G). Can be sparse.
     library_size : np.ndarray
         Library size per cell (N,).
+    batch_labels : np.ndarray, optional
+        Batch indices per cell (N,). Required if decoder.use_batch_conditioning=True.
     n_epochs : int
         Training epochs.
     batch_size : int
@@ -477,7 +340,17 @@ def train_step4_decoder(
 
     decoder.train()
 
-    dataset = SparseAwareDataset(X_norm, X_counts, library_size)
+    # Check if batch conditioning is enabled
+    use_batch_conditioning = getattr(decoder, 'use_batch_conditioning', False)
+    if use_batch_conditioning and batch_labels is None:
+        raise ValueError("batch_labels required when decoder.use_batch_conditioning=True")
+
+    # Create dataset with or without batch labels
+    if batch_labels is not None:
+        dataset = SparseAwareDataset(X_norm, X_counts, library_size, batch_labels)
+    else:
+        dataset = SparseAwareDataset(X_norm, X_counts, library_size)
+
     loader = torch.utils.data.DataLoader(
         dataset,
         batch_size=batch_size,
@@ -495,17 +368,25 @@ def train_step4_decoder(
     best_state = None
 
     if verbose:
-        logger.info("Step 4: Decoder Training (from scratch, Encoder frozen)")
+        logger.info("Decoder Training (Encoder frozen)")
         logger.info(f"  Epochs: {n_epochs}, LR: {lr}, Device: {device}")
 
     # Use stderr for tqdm to properly display progress bar
-    epoch_iter = tqdm(range(n_epochs), desc="Step 4", disable=not verbose, file=sys.stderr)
+    epoch_iter = tqdm(range(n_epochs), desc="Decoder", disable=not verbose, file=sys.stderr)
 
     for epoch in epoch_iter:
         total_loss = 0.0
         n_samples = 0
 
-        for x_norm, x_counts, lib_size in loader:
+        for batch_data in loader:
+            # Unpack batch data (with or without batch_labels)
+            if batch_labels is not None:
+                x_norm, x_counts, lib_size, batch_ids = batch_data
+                batch_ids = batch_ids.to(device).squeeze(-1).long()
+            else:
+                x_norm, x_counts, lib_size = batch_data
+                batch_ids = None
+
             x_norm = x_norm.to(device)
             x_counts = x_counts.to(device)
             lib_size = lib_size.to(device).squeeze(-1)  # (batch, 1) -> (batch,)
@@ -516,8 +397,8 @@ def train_step4_decoder(
             with torch.no_grad():
                 z = encoder(x_norm)
 
-            # Decode
-            mu, theta = decoder.forward_nb(z, lib_size)
+            # Decode with batch conditioning
+            mu, theta = decoder.forward_nb(z, lib_size, batch=batch_ids)
             loss = nb_nll(x_counts, mu, theta)
 
             loss.backward()

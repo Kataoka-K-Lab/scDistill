@@ -17,8 +17,8 @@ class Encoder(nn.Module):
     Architecture:
         X (n_input) → [Linear → ReLU → Dropout] × n_layers → LayerNorm → Z (n_latent)
 
-    LayerNorm is always applied at the output to match the teacher's
-    LayerNorm-normalized representation.
+    LayerNorm is applied at the output to normalize per-sample embeddings,
+    which is critical for preserving batch mixing from the teacher.
 
     Parameters
     ----------
@@ -53,7 +53,8 @@ class Encoder(nn.Module):
         # Build encoder layers
         self.encoder = self._build_encoder()
 
-        # LayerNorm at output (always applied)
+        # LayerNorm at output (normalizes per-sample embeddings)
+        # Critical for preserving batch mixing from teacher
         self.layer_norm = nn.LayerNorm(n_latent)
 
     def _build_encoder(self) -> nn.Sequential:
