@@ -547,6 +547,7 @@ class Distiller:
         fdr_threshold: float = 0.05,
         batch_size: int = 512,
         idx: Optional[np.ndarray] = None,
+        use_data_variance: bool = True,
     ) -> pd.DataFrame:
         """Bayesian differential expression analysis using MC Dropout.
 
@@ -577,6 +578,11 @@ class Distiller:
         idx : np.ndarray, optional
             Cell indices to use for DE analysis. If None, uses all cells.
             Useful for per-celltype DE analysis.
+        use_data_variance : bool, default=True
+            If True, incorporate cell-level expression variance into LFC uncertainty.
+            This combines model uncertainty (MC Dropout) with data uncertainty
+            (cell-to-cell variability), providing more conservative DE calls.
+            Recommended for proper FDR control.
 
         Returns
         -------
@@ -584,7 +590,7 @@ class Distiller:
             DE results sorted by proba_de (descending). Columns:
             - gene: gene name
             - lfc_mean: mean LFC (log2(group1/group2))
-            - lfc_std: standard deviation of LFC
+            - lfc_std: standard deviation of LFC (combined model + data uncertainty)
             - lfc_median: median LFC
             - lfc_ci_low, lfc_ci_high: 95% credible interval
             - proba_de: posterior probability of being DE
@@ -626,20 +632,37 @@ class Distiller:
         indices1 = idx[mask1]
         indices2 = idx[mask2]
 
-        # Use same target_batch for both groups to ensure fair comparison
-        scales1 = self._sample_posterior_rates(
-            indices1, n_samples, batch_size, target_batch=0
-        )
-        scales2 = self._sample_posterior_rates(
-            indices2, n_samples, batch_size, target_batch=0
-        )
+        if use_data_variance:
+            # New method: incorporate cell-level variance
+            lfc_mean, lfc_std, scale1_mean, scale2_mean = self._compute_lfc_with_data_variance(
+                indices1, indices2, n_samples, batch_size, target_batch=0
+            )
+            # Generate pseudo-samples for proba_de calculation
+            # Using normal approximation with combined uncertainty
+            n_pseudo_samples = 1000
+            lfc_samples = np.random.normal(
+                loc=lfc_mean,
+                scale=lfc_std,
+                size=(n_pseudo_samples, len(lfc_mean))
+            )
+        else:
+            # Original method: MC Dropout only
+            scales1 = self._sample_posterior_rates(
+                indices1, n_samples, batch_size, target_batch=0
+            )
+            scales2 = self._sample_posterior_rates(
+                indices2, n_samples, batch_size, target_batch=0
+            )
 
-        # LFC: log2(group1 / group2) - positive = higher in group1
-        eps = 1e-8
-        lfc_samples = np.log2(scales1 + eps) - np.log2(scales2 + eps)
+            # LFC: log2(group1 / group2) - positive = higher in group1
+            eps = 1e-8
+            lfc_samples = np.log2(scales1 + eps) - np.log2(scales2 + eps)
 
-        lfc_mean = lfc_samples.mean(axis=0)
-        lfc_std = lfc_samples.std(axis=0)
+            lfc_mean = lfc_samples.mean(axis=0)
+            lfc_std = lfc_samples.std(axis=0)
+            scale1_mean = scales1.mean(axis=0)
+            scale2_mean = scales2.mean(axis=0)
+
         lfc_median = np.median(lfc_samples, axis=0)
 
         if delta is None:
@@ -649,8 +672,6 @@ class Distiller:
         proba_de = is_de_samples.mean(axis=0)
         is_de = self._fdr_de_prediction(proba_de, fdr=fdr_threshold)
 
-        scale1_mean = scales1.mean(axis=0)
-        scale2_mean = scales2.mean(axis=0)
         lfc_ci_low = np.percentile(lfc_samples, 2.5, axis=0)
         lfc_ci_high = np.percentile(lfc_samples, 97.5, axis=0)
 
@@ -673,6 +694,156 @@ class Distiller:
         })
 
         return results.sort_values("proba_de", ascending=False)
+
+    def _compute_lfc_with_data_variance(
+        self,
+        indices1: np.ndarray,
+        indices2: np.ndarray,
+        n_samples: int,
+        batch_size: int,
+        target_batch: int = 0,
+    ) -> tuple:
+        """Compute LFC with combined model and data variance.
+
+        Uses delta method to propagate cell-level variance to LFC uncertainty:
+        Var(log2(μ1/μ2)) ≈ Var(μ1)/(μ1²·ln²2) + Var(μ2)/(μ2²·ln²2)
+
+        Parameters
+        ----------
+        indices1 : np.ndarray
+            Cell indices for group 1.
+        indices2 : np.ndarray
+            Cell indices for group 2.
+        n_samples : int
+            Number of MC Dropout samples.
+        batch_size : int
+            Batch size for processing.
+        target_batch : int
+            Target batch for correction.
+
+        Returns
+        -------
+        lfc_mean : np.ndarray
+            Mean LFC for each gene.
+        lfc_std : np.ndarray
+            Combined uncertainty (model + data) for each gene.
+        scale1_mean : np.ndarray
+            Mean expression rate for group 1.
+        scale2_mean : np.ndarray
+            Mean expression rate for group 2.
+        """
+        # Get cell-level rates for both groups
+        rates1_samples = self._sample_cell_level_rates(
+            indices1, n_samples, batch_size, target_batch
+        )  # (n_samples, n_cells1, n_genes)
+        rates2_samples = self._sample_cell_level_rates(
+            indices2, n_samples, batch_size, target_batch
+        )  # (n_samples, n_cells2, n_genes)
+
+        # Compute per-sample group means
+        mean1_samples = rates1_samples.mean(axis=1)  # (n_samples, n_genes)
+        mean2_samples = rates2_samples.mean(axis=1)  # (n_samples, n_genes)
+
+        # Model uncertainty: variance across MC samples
+        model_var1 = mean1_samples.var(axis=0)  # (n_genes,)
+        model_var2 = mean2_samples.var(axis=0)  # (n_genes,)
+
+        # Data uncertainty: mean of within-group variance across samples
+        # For each sample, compute variance across cells, then average
+        data_var1 = rates1_samples.var(axis=1).mean(axis=0)  # (n_genes,)
+        data_var2 = rates2_samples.var(axis=1).mean(axis=0)  # (n_genes,)
+
+        # Total variance for each group's mean estimate
+        # Var(sample mean) = Var(population) / n + model_var
+        n1, n2 = len(indices1), len(indices2)
+        total_var1 = data_var1 / n1 + model_var1  # (n_genes,)
+        total_var2 = data_var2 / n2 + model_var2  # (n_genes,)
+
+        # Group means (averaged across MC samples)
+        scale1_mean = mean1_samples.mean(axis=0)  # (n_genes,)
+        scale2_mean = mean2_samples.mean(axis=0)  # (n_genes,)
+
+        # LFC mean
+        eps = 1e-8
+        lfc_mean = np.log2(scale1_mean + eps) - np.log2(scale2_mean + eps)
+
+        # LFC variance using delta method
+        # Var(log2(μ)) ≈ Var(μ) / (μ² · ln²(2))
+        ln2_sq = np.log(2) ** 2
+        lfc_var = (
+            total_var1 / ((scale1_mean + eps) ** 2 * ln2_sq)
+            + total_var2 / ((scale2_mean + eps) ** 2 * ln2_sq)
+        )
+        lfc_std = np.sqrt(lfc_var)
+
+        return lfc_mean, lfc_std, scale1_mean, scale2_mean
+
+    def _sample_cell_level_rates(
+        self,
+        indices: np.ndarray,
+        n_samples: int,
+        batch_size: int,
+        target_batch: int = 0,
+    ) -> np.ndarray:
+        """Sample cell-level expression rates using MC Dropout.
+
+        Parameters
+        ----------
+        indices : np.ndarray
+            Cell indices to sample.
+        n_samples : int
+            Number of MC Dropout samples.
+        batch_size : int
+            Batch size for processing.
+        target_batch : int
+            Target batch for correction.
+
+        Returns
+        -------
+        rates : np.ndarray
+            Cell-level rates (n_samples, n_cells, n_genes).
+        """
+        self.encoder.to(self.device)
+        self.decoder.to(self.device)
+
+        # Enable dropout for MC sampling
+        self.encoder.train()
+        self.decoder.train()
+
+        X_subset = self._X_input[indices]
+        n_cells = len(indices)
+        n_genes = self._X_input.shape[1]
+
+        all_rates = np.zeros((n_samples, n_cells, n_genes), dtype=np.float32)
+
+        for s in range(n_samples):
+            cell_rates = []
+
+            for i in range(0, n_cells, batch_size):
+                end_idx = min(i + batch_size, n_cells)
+                X_batch = self._to_dense(X_subset[i:end_idx])
+                X_tensor = torch.FloatTensor(X_batch).to(self.device)
+
+                # Create batch override tensor
+                if self.use_batch_conditioning:
+                    batch_override = torch.full(
+                        (X_tensor.shape[0],), target_batch, dtype=torch.long, device=self.device
+                    )
+                else:
+                    batch_override = None
+
+                with torch.no_grad():
+                    z = self.encoder(X_tensor)
+                    rho = self.decoder.get_rho(z, batch=batch_override)
+
+                cell_rates.append(rho.cpu().numpy())
+
+            all_rates[s] = np.vstack(cell_rates)
+
+        self.encoder.eval()
+        self.decoder.eval()
+
+        return all_rates
 
     def _sample_posterior_rates(
         self,
