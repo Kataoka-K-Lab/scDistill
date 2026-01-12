@@ -523,30 +523,20 @@ def _differential_expression_bayesian(
     if n_de > 0:
         is_de[sorted_idx[:n_de]] = True
 
-    # Results DataFrame
+    # Results DataFrame (same format as pseudobulk)
     results = pd.DataFrame({
         'gene': gene_names,
         'lfc': lfc,
         'lfc_std': lfc_std,
         'pval': 1 - proba_de,  # Convert to p-value-like
-        'proba_de': proba_de,
         'fdr': fdr,
         'is_de': is_de,
         'direction': np.where(is_de, np.where(lfc > 0, 'up', 'down'), 'none'),
     })
 
-    results = results.sort_values('proba_de', ascending=False).reset_index(drop=True)
+    results = results.sort_values('fdr').reset_index(drop=True)
 
     logger.info(f"  DE genes: {is_de.sum()}")
     logger.info("=" * 70)
 
     return results
-
-
-# =============================================================================
-# Legacy exports (for backward compatibility)
-# =============================================================================
-
-# Keep old function names as aliases
-differential_expression_pseudobulk = _differential_expression_pseudobulk
-differential_expression_bayesian = _differential_expression_bayesian

@@ -5,7 +5,7 @@ Provides two DE analysis methods:
 1. **pseudobulk** (default): Sample-level pseudobulk DE analysis with proper
    statistical testing. Recommended for most use cases.
 
-2. **bayesian**: Cell-level Bayesian DE (legacy, not recommended).
+2. **bayesian**: Cell-level Bayesian DE (not recommended).
 
 Example
 -------
@@ -32,23 +32,13 @@ Example
 """
 
 from .differential_expression import (
-    # Main API
     differential_expression,
-    # Config classes
     PseudobulkConfig,
     BayesianConfig,
-    # Legacy exports (backward compatibility)
-    differential_expression_pseudobulk,
-    differential_expression_bayesian,
 )
 
 __all__ = [
-    # Main API
     'differential_expression',
-    # Config classes
     'PseudobulkConfig',
     'BayesianConfig',
-    # Legacy
-    'differential_expression_pseudobulk',
-    'differential_expression_bayesian',
 ]
