@@ -1,55 +1,41 @@
-"""scDistill: Batch correction with covariate protection.
+"""scDistill: 2-Phase batch correction via knowledge distillation.
 
 scDistill corrects batch effects in scRNA-seq data while preserving
 biological variation (e.g., age effects, treatment effects).
 
-Architecture:
-    X (genes) → PCA → Teacher (Harmony/ComBat/etc.)
-                          ↓
-                   MLP Encoder (student) → MLP Decoder → X_corrected
+Architecture (2-Phase):
+    Phase 1: X → Encoder → Z,  Loss = ||Z - Z*||
+    Phase 2: Z* → Decoder → X_corrected → Encoder(fixed) → Z',  Loss = ||Z' - Z*||
 
-Models
-------
-- scDistill: Harmony distillation with covariate protection (recommended)
-- Distiller: Generic distillation with any teacher
+Where Z* is the teacher's (e.g., Harmony) batch-corrected embeddings.
 
-Teachers
---------
-- HarmonyTeacher: Harmony with covariate protection (default)
-- CombatTeacher: ComBat batch correction
-- ScanoramaTeacher: Scanorama integration
-
-Quick Start (scDistill - Harmony with covariate protection)
------------------------------------------------------------
->>> from scdistill import scDistill
->>>
->>> scDistill.setup_anndata(adata, batch_key='batch', covariate_key='age')
->>> model = scDistill(adata)
->>> model.train(max_epochs=200)
->>> X_corrected = model.get_normalized_expression()
-
-Using Different Teachers (Distiller)
-------------------------------------
+Quick Start
+-----------
 >>> from scdistill import Distiller
->>> from scdistill.teachers import CombatTeacher
 >>>
+>>> model = Distiller(adata, batch_key='batch')
+>>> model.train()
+>>> Z_student = model.latent.student
+>>> Z_teacher = model.latent.teacher
+>>> X_corrected = model.corrected_expression()
+
+Using Different Teachers
+------------------------
+>>> from scdistill.teachers import CombatTeacher
 >>> model = Distiller(adata, batch_key='batch', teacher=CombatTeacher())
 >>> model.train()
->>> X_corrected = model.get_normalized_expression()
 """
 
-from .model import scDistill
 from .distiller import Distiller
-from .nn import ZINB, zinb_nll
+from .nn import Encoder, Decoder
+from .cache import CacheConfig
 from . import teachers
-from .subsampling import select_representative_cells
 
-__version__ = "0.7.0"
+__version__ = "0.3.1"
 __all__ = [
-    "scDistill",
     "Distiller",
+    "Encoder",
+    "Decoder",
+    "CacheConfig",
     "teachers",
-    "ZINB",
-    "zinb_nll",
-    "select_representative_cells",
 ]

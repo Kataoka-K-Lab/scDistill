@@ -9,7 +9,8 @@ This module provides:
 from abc import ABC, abstractmethod
 import numpy as np
 import pandas as pd
-from typing import Optional, Dict
+import warnings
+from typing import Optional, Dict, List, Union
 from pathlib import Path
 import subprocess
 import tempfile
@@ -356,14 +357,47 @@ class BaseTeacher(ABC):
     needs_normalization : bool
         Whether the teacher's embeddings need normalization before distillation.
         Methods with small-scale embeddings (fastMNN, LIGER) need normalization.
+    requires_adata : bool
+        Whether this teacher requires full AnnData object (True for R-based teachers).
+    requires_pca : bool
+        Whether this teacher operates on PCA embeddings.
+    covariate_keys : list of str, optional
+        Covariates to protect during batch correction.
     Z_corrected : np.ndarray
         Corrected embeddings after fit_transform() is called.
+
+    Examples
+    --------
+    >>> from scdistill.teachers import HarmonyTeacher
+    >>>
+    >>> # Single covariate
+    >>> teacher = HarmonyTeacher(covariate_key="age")
+    >>>
+    >>> # Multiple covariates (new unified API)
+    >>> teacher = HarmonyTeacher(covariate_keys=["age", "sex"])
     """
 
     name: str = "BaseTeacher"
     needs_normalization: bool = False  # Default: no normalization needed
+    requires_adata: bool = False  # True for R-based teachers
+    requires_pca: bool = True  # Most teachers work on PCA embeddings
 
-    def __init__(self):
+    def __init__(
+        self,
+        covariate_keys: Optional[List[str]] = None,
+        **kwargs,
+    ):
+        """Initialize teacher with optional covariate protection.
+
+        Parameters
+        ----------
+        covariate_keys : list of str, optional
+            List of covariate keys in obs to protect during correction.
+            These biological signals will be preserved.
+        **kwargs
+            Additional arguments for subclasses.
+        """
+        self.covariate_keys = covariate_keys or []
         self.Z_corrected = None
         self._is_fitted = False
 

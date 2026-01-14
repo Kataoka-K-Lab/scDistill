@@ -1,14 +1,14 @@
 [project]
 name = "scdistill"
-version = "0.2.0"
+version = "0.3.1"
 description = "scDistill: Knowledge distillation for single-cell batch correction with covariate protection"
 readme = "README.md"
 license = { text = "MIT" }
 authors = [
-    { name = "YUYA556223", email = "yu.pisces.556223@akane.waseda.jp" }
+    { name = "Yuya Sato, Yuto Nose, Kazuhiro Takara, Hitoshi Iuchi, Michiaki Hamada, Hiroyasu Kidoya, Kosuke Kataoka, Toru Asahi", email = "yu.pisces.556223@akane.waseda.jp" }
 ]
 maintainers = [
-    { name = "YUYA556223", email = "yu.pisces.556223@akane.waseda.jp" }
+    { name = "Yuya Sato", email = "yuya.sato.jp@gmail.com" }
 ]
 requires-python = ">=3.11"
 keywords = [
@@ -46,6 +46,8 @@ dependencies = [
     "scgen>=2.1.0",
     "scanorama>=1.7.4",
     "pycombat>=0.20",
+    "scarches>=0.6.1",
+    "pydeseq2>=0.5.3",
 ]
 
 [project.optional-dependencies]
@@ -54,10 +56,10 @@ benchmark = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/YUYA556223/scDistill"
-Repository = "https://github.com/YUYA556223/scDistill"
-Documentation = "https://github.com/YUYA556223/scDistill#readme"
-"Bug Tracker" = "https://github.com/YUYA556223/scDistill/issues"
+Homepage = "https://github.com/Kataoka-K-Lab/scDistill"
+Repository = "https://github.com/Kataoka-K-Lab/scDistill"
+Documentation = "https://github.com/Kataoka-K-Lab/scDistill"
+"Bug Tracker" = "https://github.com/Kataoka-K-Lab/scDistill/issues"
 
 [build-system]
 requires = ["hatchling"]
@@ -71,4 +73,11 @@ include = [
     "src/scdistill/**",
     "README.md",
     "LICENSE",
+]
+
+[dependency-groups]
+dev = [
+    "build>=1.4.0",
+    "scrublet>=0.2.3",
+    "twine>=6.2.0",
 ]
