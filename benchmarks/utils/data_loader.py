@@ -136,12 +136,13 @@ def prepare_adata(
 
     Do NOT pre-normalize data for scDistill - it expects raw counts.
     """
-    # Methods that handle raw counts internally
+    # Methods that handle raw counts internally (or use raw counts directly)
     RAW_COUNTS_METHODS = {
         "scdistill",
         "scvi",
         "scanvi",
         "scarches",
+        "raw",  # Raw baseline - no preprocessing
     }
 
     # Get raw counts

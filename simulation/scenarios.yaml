@@ -16,8 +16,8 @@ scenario1:
     # Each batch has equal representation of both conditions
     # Batch 1: 2500 cells (1250 control, 1250 treated)
     # Batch 2: 2500 cells (1250 control, 1250 treated)
-  batch_effect_strength: "medium"  # moderate batch effects
-  biological_effect_strength: "strong"  # clear condition differences
+  batch_effect_strength: "medium"
+  biological_effect_strength: "medium"
 
 scenario2:
   name: "Medium scale (non-confounded)"
@@ -37,7 +37,7 @@ scenario2:
     # 3 batches × 2 conditions × 2 age groups = 12 groups
     # Each group: 8000 / 12 ≈ 667 cells
   batch_effect_strength: "medium"
-  biological_effect_strength: "strong"
+  biological_effect_strength: "medium"
 
 scenario3:
   name: "Imbalanced batches (non-confounded)"
@@ -57,7 +57,7 @@ scenario3:
     type: "imbalanced_batches_balanced_within"
     # Within each batch, conditions and age groups are balanced
   batch_effect_strength: "medium"
-  biological_effect_strength: "strong"
+  biological_effect_strength: "medium"
 
 scenario4:
   name: "Weak confounding"
@@ -76,7 +76,7 @@ scenario4:
     # Batch 3: 30% control, 70% treated
     condition_ratios: [0.7, 0.5, 0.3]  # control ratio per batch
   batch_effect_strength: "medium"
-  biological_effect_strength: "strong"
+  biological_effect_strength: "medium"
 
 scenario5:
   name: "Strong confounding (challenging)"
@@ -94,8 +94,8 @@ scenario5:
     # Batch 2: 50% control, 50% treated (mixed)
     # Batch 3: 100% treated
     condition_ratios: [1.0, 0.5, 0.0]  # control ratio per batch
-  batch_effect_strength: "strong"
-  biological_effect_strength: "strong"
+  batch_effect_strength: "medium"
+  biological_effect_strength: "medium"
 
 scenario6:
   name: "ZINB distribution (zero-inflated)"
@@ -110,10 +110,12 @@ scenario6:
   design:
     type: "balanced"
   batch_effect_strength: "medium"
-  biological_effect_strength: "strong"
+  biological_effect_strength: "medium"
   # ZINB-specific settings
   family: "zinb"  # Override default NB with ZINB
   zero_inflation_prob: 0.3  # 30% dropout rate
+  # Use Pearson residual PCA for ZINB data
+  use_pearson_residuals: true
 
 scenario7:
   name: "Low-baseline DE genes (HVG limitation test)"
@@ -134,6 +136,148 @@ scenario7:
   low_baseline_de_fraction: 0.5  # 50% of DE genes have this pattern (rest are standard)
   low_baseline_expression: 0.5  # Mean count in control condition (near-zero)
   high_expression_fold: 100  # Fold change for low-baseline genes (100x increase)
+
+scenario8:
+  name: "Weak DE signal"
+  description: "DE genes with small fold changes - tests method sensitivity when biological signal is subtle"
+  n_cells: 5000
+  n_genes: 2000
+  n_batches: 2
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "balanced"
+  batch_effect_strength: "medium"
+  biological_effect_strength: "weak"  # KEY: weak DE signal (small LFC)
+  # Weak DE-specific settings
+  de_lfc_mean: 0.5  # Mean log2 fold change (vs ~2.0 for strong)
+  de_lfc_sd: 0.2    # Standard deviation of LFC
+
+# ============================================================
+# Grid scenarios: batch_effect_strength × biological_effect_strength
+# ============================================================
+
+scenario9:
+  name: "Weak batch / Weak bio"
+  description: "Grid scenario: weak batch effects, weak biological signal"
+  n_cells: 5000
+  n_genes: 2000
+  n_batches: 2
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "balanced"
+  batch_effect_strength: "weak"
+  biological_effect_strength: "weak"
+
+scenario10:
+  name: "Weak batch / Medium bio"
+  description: "Grid scenario: weak batch effects, medium biological signal"
+  n_cells: 5000
+  n_genes: 2000
+  n_batches: 2
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "balanced"
+  batch_effect_strength: "weak"
+  biological_effect_strength: "medium"
+
+scenario11:
+  name: "Weak batch / Strong bio"
+  description: "Grid scenario: weak batch effects, strong biological signal"
+  n_cells: 5000
+  n_genes: 2000
+  n_batches: 2
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "balanced"
+  batch_effect_strength: "weak"
+  biological_effect_strength: "strong"
+
+scenario12:
+  name: "Medium batch / Medium bio"
+  description: "Grid scenario: medium batch effects, medium biological signal"
+  n_cells: 5000
+  n_genes: 2000
+  n_batches: 2
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "balanced"
+  batch_effect_strength: "medium"
+  biological_effect_strength: "medium"
+
+scenario13:
+  name: "Strong batch / Weak bio"
+  description: "Grid scenario: strong batch effects, weak biological signal"
+  n_cells: 5000
+  n_genes: 2000
+  n_batches: 2
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "balanced"
+  batch_effect_strength: "strong"
+  biological_effect_strength: "weak"
+
+scenario14:
+  name: "Strong batch / Medium bio"
+  description: "Grid scenario: strong batch effects, medium biological signal"
+  n_cells: 5000
+  n_genes: 2000
+  n_batches: 2
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "balanced"
+  batch_effect_strength: "strong"
+  biological_effect_strength: "medium"
+
+scenario15:
+  name: "Strong batch / Strong bio (non-confounded)"
+  description: "Grid scenario: strong batch effects, strong biological signal, balanced design"
+  n_cells: 5000
+  n_genes: 2000
+  n_batches: 2
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "balanced"
+  batch_effect_strength: "strong"
+  biological_effect_strength: "strong"
+
+scenario16:
+  name: "Medium batch / Strong bio (non-confounded)"
+  description: "Grid scenario: medium batch effects, strong biological signal, balanced design"
+  n_cells: 5000
+  n_genes: 2000
+  n_batches: 2
+  covariates:
+    - name: "condition"
+      type: "categorical"
+      levels: ["control", "treated"]
+  design:
+    type: "balanced"
+  batch_effect_strength: "medium"
+  biological_effect_strength: "strong"
 
 # Reference data settings
 reference_data:

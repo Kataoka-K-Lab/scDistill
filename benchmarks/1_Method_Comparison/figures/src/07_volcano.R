@@ -20,11 +20,11 @@ de_data_volcano <- de_data %>%
   filter(!is.na(lfc_mean), !is.na(confidence)) %>%
   mutate(
     # Transform confidence to interpretable scale
-    # For scDistill: use proba_de directly (0-1 scale, higher = more confident)
+    # For scDistill/scDistill_fastmnn: -log10(fdr), already transformed in load_all_de_with_gt
     # For scVI/scANVI: bayes_factor (log scale, higher = more confident)
     # For scDisInFact: gene_score (higher = more condition-associated)
     neg_log_conf = case_when(
-      method == "scdistill" ~ confidence,  # proba_de: 0-1, use directly
+      method %in% c("scdistill", "scdistill_fastmnn") ~ pmin(confidence, 50),  # -log10(fdr), cap at 50
       method %in% c("scvi", "scanvi") ~ pmin(confidence, 20),  # bayes_factor, cap at 20
       method == "scdisinfact" ~ confidence / max(confidence, na.rm = TRUE),  # normalize to 0-1
       TRUE ~ NA_real_

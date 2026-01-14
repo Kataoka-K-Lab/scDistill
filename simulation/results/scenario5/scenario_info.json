@@ -5,12 +5,14 @@
   "n_genes": 3000,
   "n_batches": 3,
   "design_type": "strongly_confounded",
-  "batch_effect_strength": "strong",
-  "batch_effect_multiplier": 0.5,
-  "biological_effect_strength": "strong",
+  "batch_effect_strength": "medium",
+  "batch_effect_multiplier": 0.3,
+  "biological_effect_strength": "medium",
   "n_de_genes": 600,
   "de_gene_fraction": 0.2,
   "has_counts_no_batch": true,
   "family": "nb",
-  "zero_inflation_prob": 0
+  "zero_inflation_prob": 0,
+  "de_pattern": "standard",
+  "n_low_baseline_de_genes": 0
 }

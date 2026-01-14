@@ -20,13 +20,28 @@ from benchmarks.utils.methods import (
     fastMNNWrapper,
     LIGERWrapper,
     SymphonyWrapper,
+    RawWrapper,
 )
 from benchmarks.utils.runner import run_benchmark_cli
+
+# Import teacher wrapper factory for scDistill variants
+import importlib.util
+import sys
+from pathlib import Path
+
+_teachers_module_path = Path(__file__).parent / "2_Teachers" / "run_benchmark.py"
+_spec = importlib.util.spec_from_file_location("teachers_benchmark", _teachers_module_path)
+_teachers_module = importlib.util.module_from_spec(_spec)
+sys.modules["teachers_benchmark"] = _teachers_module
+_spec.loader.exec_module(_teachers_module)
+create_scdistill_teacher_wrapper = _teachers_module.create_scdistill_teacher_wrapper
 
 
 # Available method wrappers
 # Note: scgen, scarches, seurat_harmony are excluded due to environment issues
 WRAPPERS = {
+    # Baseline (no batch correction)
+    "raw": RawWrapper,
     # Python-based methods
     "scdistill": scDistillWrapper,
     "scvi": scVIWrapper,
@@ -39,6 +54,8 @@ WRAPPERS = {
     "fastmnn": fastMNNWrapper,
     "liger": LIGERWrapper,
     "symphony": SymphonyWrapper,
+    # scDistill with alternative teachers
+    "scdistill_fastmnn": create_scdistill_teacher_wrapper("fastmnn"),
 }
 
 

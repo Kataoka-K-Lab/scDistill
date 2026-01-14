@@ -17,7 +17,8 @@ scripts <- c(
   "04_umap.R",
   "05_execution_time.R",
   "06_metrics_comparison.R",
-  "07_volcano.R"
+  "07_volcano.R",
+  "10_grid_sweep.R"
 )
 
 src_dir <- here::here("benchmarks/1_Method_Comparison/figures/src")

@@ -107,6 +107,7 @@ class BenchmarkConfigBase:
     n_jobs: int = 4
     random_seed: int = 42
     compute_metrics: bool = True  # scib-metrics computation (enabled by default)
+    de_only: bool = False  # Only recompute DE (skip training and scib-metrics)
 
     # Methods to run (default empty, override in subclass)
     methods: List[str] = field(default_factory=list)

@@ -35,8 +35,11 @@ heatmap_data <- metrics %>%
 # Create faceted heatmap using ggplot2
 p <- ggplot(heatmap_data, aes(x = method_label, y = metric_label, fill = value)) +
   geom_tile(color = "white", linewidth = 0.5) +
-  geom_text(aes(label = ifelse(is.na(value), "N/A", sprintf("%.2f", value))),
-            color = "black", size = 2.5) +
+  geom_text(aes(
+    label = ifelse(is.na(value), "N/A", sprintf("%.2f", value)),
+    color = ifelse(is.na(value) | value > 0.5, "black", "white")
+  ), size = 2.5) +
+  scale_color_identity() +
   facet_wrap(~ scenario_name, ncol = 3) +
   scale_fill_viridis_c(
     option = "inferno",
@@ -47,14 +50,16 @@ p <- ggplot(heatmap_data, aes(x = method_label, y = metric_label, fill = value))
   labs(
     title = "Multi-Method Benchmark Across Simulation Scenarios",
     x = NULL,
-    y = NULL
+    y = NULL,
+    caption = DE_THRESHOLD_CAPTION
   ) +
   theme_benchmark() +
   theme(
     axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1),
     panel.grid = element_blank(),
     strip.text = element_text(size = 9),
-    legend.position = "right"
+    legend.position = "right",
+    plot.caption = element_text(hjust = 0, size = 8, color = "grey40")
   )
 
 save_plot(p, "fig03_benchmark_heatmap", width = 14, height = 10)
@@ -80,8 +85,11 @@ summary_data <- metrics %>%
 
 p2 <- ggplot(summary_data, aes(x = method_label, y = metric_label, fill = value)) +
   geom_tile(color = "white", linewidth = 0.5) +
-  geom_text(aes(label = ifelse(is.na(value), "N/A", sprintf("%.2f", value))),
-            color = "black", size = 3.5) +
+  geom_text(aes(
+    label = ifelse(is.na(value), "N/A", sprintf("%.2f", value)),
+    color = ifelse(is.na(value) | value > 0.5, "black", "white")
+  ), size = 3.5) +
+  scale_color_identity() +
   scale_fill_viridis_c(
     option = "inferno",
     na.value = "grey80",
@@ -91,12 +99,14 @@ p2 <- ggplot(summary_data, aes(x = method_label, y = metric_label, fill = value)
   labs(
     title = "Average Performance Across All Scenarios",
     x = NULL,
-    y = NULL
+    y = NULL,
+    caption = DE_THRESHOLD_CAPTION
   ) +
   theme_benchmark() +
   theme(
     axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1),
-    panel.grid = element_blank()
+    panel.grid = element_blank(),
+    plot.caption = element_text(hjust = 0, size = 8, color = "grey40")
   )
 
 save_plot(p2, "fig03b_summary_heatmap", width = 10, height = 5)

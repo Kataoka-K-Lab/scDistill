@@ -221,8 +221,13 @@ class BenchmarkRunner:
             )
         wrapper_cls = self.wrappers[method_name.lower()]
 
+        # DE-only mode: only recompute DE, skip training and metrics
+        if self.config.de_only:
+            return self._run_de_only(adata, method_name, wrapper_cls)
+
         # Create wrapper instance with method-specific options
-        if method_name.lower() == "scdistill":
+        # Pass pca_method to any scDistill variant (scdistill, scdistill_harmony, etc.)
+        if method_name.lower().startswith("scdistill"):
             wrapper_instance = wrapper_cls(pca_method=self.config.pca_method)
         else:
             wrapper_instance = wrapper_cls()
@@ -353,6 +358,111 @@ class BenchmarkRunner:
                 log.warning(f"  Per-celltype DE failed: {e}", exc_info=True)
 
         # Save per-method metrics
+        self._save_method_metrics(result, method_dir)
+
+        return result
+
+    def _run_de_only(
+        self,
+        adata: AnnData,
+        method_name: str,
+        wrapper_cls: type,
+    ) -> Dict[str, Any]:
+        """Run DE-only mode: recompute DE without training or scib-metrics.
+
+        This mode loads an existing model and recomputes DE results only.
+        Existing scib-metrics are preserved in the results.
+
+        Parameters
+        ----------
+        adata : AnnData
+            Input data.
+        method_name : str
+            Method name.
+        wrapper_cls : type
+            Wrapper class for the method.
+
+        Returns
+        -------
+        Dict[str, Any]
+            Results with updated DE metrics.
+        """
+        log = self.logger
+        log.info(f"  DE-only mode: recomputing DE for {method_name}")
+
+        # Load existing results to preserve scib-metrics
+        method_dir = self._get_method_dir(method_name)
+        metrics_path = method_dir / "metrics" / "metrics.json"
+
+        if not metrics_path.exists():
+            raise FileNotFoundError(
+                f"No existing metrics found at {metrics_path}. "
+                "DE-only mode requires existing results."
+            )
+
+        with open(metrics_path) as f:
+            existing_metrics = json.load(f)
+
+        result = existing_metrics.get("metrics", {})
+        result["method"] = method_name
+
+        # Load model from method directory
+        model_dir = method_dir / "model"
+        if not model_dir.exists():
+            raise FileNotFoundError(
+                f"No model found at {model_dir}. "
+                "DE-only mode requires existing model."
+            )
+
+        adata_prep = prepare_adata(adata, method=method_name)
+
+        # Create wrapper instance and load model
+        if method_name.lower().startswith("scdistill"):
+            wrapper_instance = wrapper_cls(pca_method=self.config.pca_method)
+        else:
+            wrapper_instance = wrapper_cls()
+
+        try:
+            wrapper_instance = wrapper_cls.load(model_dir, adata=adata_prep)
+            log.info(f"  Loaded model from {model_dir}")
+        except Exception as e:
+            raise RuntimeError(f"Failed to load model: {e}")
+
+        # Run DE evaluation
+        if not wrapper_instance.has_native_de:
+            log.warning(f"  {method_name} does not support native DE")
+            return result
+
+        log.info(f"  Running DE evaluation...")
+        try:
+            gt_is_de, gt_lfc = get_ground_truth_de(adata)
+            adata_corrected = wrapper_instance.correct(adata_prep)
+            de_df = self._run_native_de(wrapper_instance, adata_prep, adata_corrected)
+
+            if len(de_df) > 0:
+                lfc_col = "lfc_mean" if "lfc_mean" in de_df.columns else "lfc"
+                gene_to_de = dict(zip(de_df["gene"], de_df["is_de"]))
+                gene_to_lfc = dict(zip(de_df["gene"], de_df[lfc_col]))
+                pred_is_de = np.array([gene_to_de.get(g, False) for g in adata.var_names])
+                pred_lfc = np.array([gene_to_lfc.get(g, 0.0) for g in adata.var_names])
+
+                de_metrics = evaluate_de_detection(
+                    pred_is_de=pred_is_de,
+                    pred_lfc=pred_lfc,
+                    gt_is_de=gt_is_de,
+                    gt_lfc=gt_lfc,
+                )
+                result.update(de_metrics)
+
+                # Save DE results
+                de_output_path = method_dir / "de_results.csv"
+                de_df.to_csv(de_output_path, index=False)
+                log.info(f"  Saved DE results to {de_output_path}")
+
+        except Exception as e:
+            log.warning(f"  DE evaluation failed: {e}", exc_info=True)
+
+        # Update metrics file (preserve existing, update DE metrics)
         self._save_method_metrics(result, method_dir)
 
         return result
@@ -672,14 +782,15 @@ class BenchmarkRunner:
         n_de = de_df["is_de"].sum()
         log.info(f"    DE genes detected (DESeq2, |LFC|>={lfc_threshold}): {n_de}")
 
-        # Return result with standard columns (include fdr for ranking/confidence)
-        # Use lfc_mean for consistency with other methods (scVI, etc.)
-        result_df = pd.DataFrame({
-            "gene": de_df["gene"].values,
-            "lfc_mean": de_df["lfc"].values,
-            "fdr": de_df["fdr"].values,
-            "is_de": de_df["is_de"].values,
-        })
+        # Return full DE results with all columns
+        # Rename 'lfc' to 'lfc_mean' for consistency with other methods
+        result_df = de_df.rename(columns={"lfc": "lfc_mean"})
+
+        # Reorder columns: gene first, then key columns
+        cols = ["gene", "lfc_mean", "lfc_std", "pval", "fdr", "is_de", "direction"]
+        cols = [c for c in cols if c in result_df.columns]
+        other_cols = [c for c in result_df.columns if c not in cols]
+        result_df = result_df[cols + other_cols]
 
         return result_df
 
@@ -690,41 +801,72 @@ class BenchmarkRunner:
         group1: str,
         group2: str,
     ) -> pd.DataFrame:
-        """Run scVI/scANVI's native differential_expression."""
-        log = self.logger
+        """Run scVI/scANVI's native differential_expression with mode='change'.
 
-        # Call scVI/scANVI's native DE method with 'vanilla' mode
+        mode='change' provides:
+        - Proper LFC estimation with uncertainty
+        - FDR control via posterior probability
+        - More reliable DE detection than mode='vanilla'
+        """
+        log = self.logger
+        fdr_target = 0.05
+
+        # Call scVI/scANVI's native DE method with 'change' mode
         de_df = wrapper.model.differential_expression(
             adata,
             groupby=self.config.condition_key,
             group1=group1,
             group2=group2,
-            mode='vanilla',
+            mode='change',
+            fdr_target=fdr_target,
+            silent=True,
         )
 
-        # scVI DE with mode='vanilla' returns columns:
-        # - proba_m1: probability of DE (model 1)
-        # - proba_m2: probability of not DE (model 2)
-        # - bayes_factor: log Bayes factor
-        # - scale1, scale2: expression scales for each group
+        # mode='change' returns columns:
+        # - lfc_mean, lfc_std: LFC estimates (log fold change)
+        # - lfc_median: median LFC
+        # - is_de_fdr_{fdr}: boolean DE call at given FDR level
+        # - bayes_factor: log Bayes factor (positive = DE, negative = not DE)
 
-        # Use Bayes factor > 3 for DE detection (strong evidence)
-        bf_threshold = 3.0
-        is_de = de_df["bayes_factor"].values > bf_threshold
+        # Find is_de column
+        is_de_col = f'is_de_fdr_{fdr_target}'
+        if is_de_col not in de_df.columns:
+            is_de_cols = [c for c in de_df.columns if 'is_de' in c]
+            is_de_col = is_de_cols[0] if is_de_cols else None
 
-        # Compute LFC from scale values: log2(scale1/scale2) = log2(group1/group2)
-        # Positive LFC = higher in group1 (e.g., covid), negative = higher in group2 (e.g., healthy)
-        eps = 1e-8
-        lfc = np.log2((de_df["scale1"].values + eps) / (de_df["scale2"].values + eps))
+        if is_de_col is None:
+            log.warning("  No is_de column found in scVI DE output")
+            is_de = np.zeros(len(de_df), dtype=bool)
+        else:
+            is_de = de_df[is_de_col].values
+
+        # Get LFC - mode='change' provides lfc_mean directly
+        if 'lfc_mean' in de_df.columns:
+            lfc = de_df['lfc_mean'].values
+        else:
+            # Fallback: compute from scale values
+            eps = 1e-8
+            lfc = np.log2((de_df["scale1"].values + eps) / (de_df["scale2"].values + eps))
+
+        # Get Bayes factor and proba_de for confidence metrics
+        bayes_factor = de_df.get("bayes_factor", np.zeros(len(de_df)))
+        if isinstance(bayes_factor, pd.Series):
+            bayes_factor = bayes_factor.values
+
+        # proba_de: posterior probability of DE (higher = more confident)
+        # Use 1 - proba_de as pseudo-FDR for plotting
+        proba_de = de_df.get("proba_de", np.full(len(de_df), 0.5))
+        if isinstance(proba_de, pd.Series):
+            proba_de = proba_de.values
 
         n_de = is_de.sum()
-        log.info(f"    DE genes detected: {n_de} (BF > {bf_threshold})")
+        log.info(f"    DE genes detected: {n_de} (FDR < {fdr_target})")
 
-        # Use lfc_mean for consistency with R scripts
         result_df = pd.DataFrame({
             "gene": de_df.index.values,
             "lfc_mean": lfc,
-            "bayes_factor": de_df["bayes_factor"].values,
+            "bayes_factor": bayes_factor,
+            "proba_de": proba_de,
             "is_de": is_de,
         })
 
@@ -738,66 +880,203 @@ class BenchmarkRunner:
         group1: str,
         group2: str,
     ) -> pd.DataFrame:
-        """Run pseudobulk DE with DESeq2 on corrected expression."""
-        from scdistill.de import differential_expression, PseudobulkConfig
+        """Run pseudobulk DE with DESeq2 on expression data.
 
+        For Raw baseline, uses original raw counts directly (no preprocessing).
+        For other methods, uses corrected expression from wrapper.
+        """
         log = self.logger
 
-        # Get corrected expression from wrapper
-        X_corrected = wrapper.get_corrected_expression(adata_corrected)
-        if X_corrected is None:
-            raise ValueError("Corrected expression not available for pseudobulk DE")
+        # Check if this is Raw baseline (no model)
+        is_raw = wrapper.method_name.lower() == "raw"
 
-        # Apply log2 transformation if not already in log space
-        # scDistill returns log2(CPM+1) scale (max ~15-20)
-        # Other methods may return raw counts (max > 50)
-        if X_corrected.max() > 50:
-            log.info("    Applying log2 transformation to corrected expression...")
-            X_corrected = np.log2(X_corrected + 1)
+        # Get expression matrix
+        X = wrapper.get_corrected_expression(adata_corrected)
+        if X is None:
+            # Fall back to original expression (for Raw baseline)
+            X = adata.X
+            if hasattr(X, "toarray"):
+                X = X.toarray()
+            X = np.asarray(X)
+            log.info("    Using original expression for pseudobulk DE")
+
+        # For Raw: use raw counts directly (no log transformation)
+        # For other methods: check if log-transformed
+        if is_raw:
+            log.info("    Using raw counts directly (no preprocessing)")
+            X_log = np.log2(X + 1)  # Still need log for pseudobulk aggregation
+        elif X.max() > 50:
+            log.info("    Applying log2 transformation...")
+            X_log = np.log2(X + 1)
+        else:
+            X_log = X
 
         # Prepare indices
         condition_col = adata.obs[self.config.condition_key].astype(str)
         idx1 = (condition_col == group1).values
         idx2 = (condition_col == group2).values
 
-        # Get sample labels (required for pseudobulk)
+        # Get sample labels
         sample_key = self.config.sample_key
         if sample_key in adata.obs.columns:
             sample_labels = adata.obs[sample_key].values
         elif self.config.batch_key in adata.obs.columns:
-            # Fallback to batch_key if sample_key not available
             sample_labels = adata.obs[self.config.batch_key].values
             log.warning(f"    sample_key '{sample_key}' not found, using batch_key")
         else:
             raise ValueError("Neither sample_key nor batch_key found in adata.obs")
 
-        # Run pseudobulk DE with DESeq2
-        de_df = differential_expression(
-            X_corrected=X_corrected,
+        # Compute pseudobulk and run DESeq2
+        de_df = self._run_pseudobulk_deseq2(
+            X_log=X_log,
             idx1=idx1,
             idx2=idx2,
             sample_labels=sample_labels,
             gene_names=adata.var_names.values,
-            how=PseudobulkConfig(method='deseq2', min_cells_per_sample=5),
-            fdr_threshold=self.config.fdr_threshold,
         )
 
-        # Apply LFC threshold for benchmark evaluation
+        # Apply LFC threshold
         lfc_threshold = self.config.lfc_threshold
-        de_df["is_de"] = de_df["is_de"] & (de_df["lfc"].abs() >= lfc_threshold)
+        de_df["is_de"] = de_df["is_de"] & (de_df["lfc_mean"].abs() >= lfc_threshold)
 
         n_de = de_df["is_de"].sum()
         log.info(f"    DE genes detected (DESeq2, |LFC|>={lfc_threshold}): {n_de}")
 
-        # Use lfc_mean for consistency with R scripts
-        result_df = pd.DataFrame({
-            "gene": de_df["gene"].values,
-            "lfc_mean": de_df["lfc"].values,
-            "fdr": de_df["fdr"].values,
-            "is_de": de_df["is_de"].values,
-        })
+        return de_df
 
-        return result_df
+    def _run_pseudobulk_deseq2(
+        self,
+        X_log: np.ndarray,
+        idx1: np.ndarray,
+        idx2: np.ndarray,
+        sample_labels: np.ndarray,
+        gene_names: np.ndarray,
+        min_cells_per_sample: int = 5,
+    ) -> pd.DataFrame:
+        """Run DESeq2 on pseudobulk data.
+
+        Parameters
+        ----------
+        X_log : np.ndarray
+            Log-transformed expression matrix (n_cells, n_genes).
+        idx1, idx2 : np.ndarray
+            Boolean masks for group 1 and group 2.
+        sample_labels : np.ndarray
+            Sample IDs for each cell.
+        gene_names : np.ndarray
+            Gene names.
+        min_cells_per_sample : int
+            Minimum cells per sample to include.
+
+        Returns
+        -------
+        pd.DataFrame
+            DE results with columns: gene, lfc_mean, fdr, is_de
+        """
+        from pydeseq2.dds import DeseqDataSet
+        from pydeseq2.ds import DeseqStats
+        import pandas as pd
+
+        log = self.logger
+
+        # Find samples with enough cells
+        unique_samples = np.unique(sample_labels)
+        samples_g1 = []
+        samples_g2 = []
+
+        for sample in unique_samples:
+            sample_mask = sample_labels == sample
+            n_g1 = np.sum(sample_mask & idx1)
+            n_g2 = np.sum(sample_mask & idx2)
+            if n_g1 >= min_cells_per_sample:
+                samples_g1.append(sample)
+            if n_g2 >= min_cells_per_sample:
+                samples_g2.append(sample)
+
+        log.info(f"    Group 1: {len(samples_g1)} samples, Group 2: {len(samples_g2)} samples")
+
+        if len(samples_g1) < 2 or len(samples_g2) < 2:
+            log.warning("    Insufficient samples for DESeq2 (<2 per group)")
+            return pd.DataFrame({
+                "gene": gene_names,
+                "lfc_mean": np.zeros(len(gene_names)),
+                "fdr": np.ones(len(gene_names)),
+                "is_de": np.zeros(len(gene_names), dtype=bool),
+            })
+
+        # Compute pseudobulk (convert from log2 back to counts)
+        def compute_pseudobulk(samples, group_mask):
+            pseudobulk = []
+            for sample in samples:
+                mask = (sample_labels == sample) & group_mask
+                if mask.sum() > 0:
+                    # Convert from log2(CPM+1) back to counts (approximate)
+                    counts = np.power(2, X_log[mask]) - 1
+                    pseudobulk.append(counts.mean(axis=0))
+            return np.array(pseudobulk)
+
+        pb_g1 = compute_pseudobulk(samples_g1, idx1)
+        pb_g2 = compute_pseudobulk(samples_g2, idx2)
+
+        # Combine for DESeq2
+        # pydeseq2 expects: counts (samples x genes), metadata (samples x features)
+        counts = np.vstack([pb_g1, pb_g2])  # (n_samples, n_genes)
+        counts = np.round(counts).astype(int)
+        counts = np.maximum(counts, 0)
+
+        # Create unique sample IDs (to avoid duplicates between groups)
+        sample_ids = [f"g1_{s}" for s in samples_g1] + [f"g2_{s}" for s in samples_g2]
+        conditions = ["group1"] * len(samples_g1) + ["group2"] * len(samples_g2)
+
+        # Create count DataFrame (samples x genes) for pydeseq2
+        counts_df = pd.DataFrame(
+            counts,
+            index=sample_ids,
+            columns=gene_names,
+        )
+
+        # Create metadata (samples x features)
+        metadata = pd.DataFrame({
+            "condition": conditions,
+        }, index=sample_ids)
+        metadata["condition"] = metadata["condition"].astype("category")
+
+        # Run DESeq2
+        try:
+            dds = DeseqDataSet(
+                counts=counts_df,
+                metadata=metadata,
+                design_factors="condition",
+                refit_cooks=True,
+                quiet=True,
+            )
+            dds.deseq2()
+
+            stats = DeseqStats(dds, contrast=["condition", "group1", "group2"], quiet=True)
+            stats.summary()
+
+            results = stats.results_df
+
+            # Extract results
+            lfc = results["log2FoldChange"].fillna(0).values
+            pvals = results["padj"].fillna(1).values
+            is_de = pvals < self.config.fdr_threshold
+
+            return pd.DataFrame({
+                "gene": gene_names,
+                "lfc_mean": lfc,
+                "fdr": pvals,
+                "is_de": is_de,
+            })
+
+        except Exception as e:
+            log.warning(f"    DESeq2 failed: {e}")
+            return pd.DataFrame({
+                "gene": gene_names,
+                "lfc_mean": np.zeros(len(gene_names)),
+                "fdr": np.ones(len(gene_names)),
+                "is_de": np.zeros(len(gene_names), dtype=bool),
+            })
 
     def _run_scdisinfact_native_de(
         self,
@@ -1126,6 +1405,8 @@ def run_benchmark_cli(
                         help="Column name for harmonized cell types")
     parser.add_argument("--no-metrics", action="store_true",
                         help="Skip scib-metrics computation (enabled by default)")
+    parser.add_argument("--de-only", action="store_true",
+                        help="Only recompute DE results (skip training and scib-metrics)")
 
     args = parser.parse_args()
     config = config_cls()
@@ -1143,6 +1424,11 @@ def run_benchmark_cli(
 
     # Set metrics computation (enabled by default)
     config.compute_metrics = not args.no_metrics
+
+    # Set DE-only mode
+    if args.de_only:
+        config.de_only = True
+        config.compute_metrics = False  # Skip metrics in de_only mode
 
     # Set data directory from input path
     input_path = Path(args.input)

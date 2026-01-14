@@ -21,18 +21,21 @@ DATA_DIR <- here::here("simulation/results")
 dir.create(FIGURES_DIR, showWarnings = FALSE, recursive = TRUE)
 
 # ------------------------------------------------------------------------------
-# Method definitions with NPG colors
+# Method definitions with custom colors
 # ------------------------------------------------------------------------------
-# NPG palette from ggsci
+# NPG palette from ggsci as base
 npg_colors <- pal_npg("nrc")(10)
 
 METHODS <- c(
-  "scdistill", "scvi", "scanvi", "scdisinfact",
+  "raw",  # Baseline (no batch correction)
+  "scdistill", "scdistill_fastmnn", "scvi", "scanvi", "scdisinfact",
   "harmonypy", "bbknn", "fastmnn", "liger", "symphony"
 )
 
 METHOD_LABELS <- c(
-  "scdistill" = "scDistill",
+  "raw" = "Raw (no correction)",
+  "scdistill" = "scDistill (Harmony)",
+  "scdistill_fastmnn" = "scDistill (fastMNN)",
   "scvi" = "scVI",
   "scanvi" = "scANVI",
   "scdisinfact" = "scDisInFact",
@@ -43,22 +46,32 @@ METHOD_LABELS <- c(
   "symphony" = "Symphony"
 )
 
-METHOD_COLORS <- setNames(
-  npg_colors[1:length(METHODS)],
-  METHODS
+# Custom colors for better distinction
+# LIGER uses purple instead of default to avoid overlap with scDistill (red)
+METHOD_COLORS <- c(
+  "raw" = "#808080",              # Gray (baseline)
+  "scdistill" = npg_colors[1],    # Red
+  "scdistill_fastmnn" = "#8B0000", # Dark red (distinguish from scDistill)
+  "scvi" = npg_colors[2],         # Blue
+  "scanvi" = npg_colors[3],       # Orange
+  "scdisinfact" = npg_colors[4],  # Green
+  "harmonypy" = npg_colors[5],    # Purple
+  "bbknn" = npg_colors[6],        # Brown
+  "fastmnn" = npg_colors[7],      # Pink
+  "liger" = "#9467BD",            # Distinct purple/violet
+  "symphony" = npg_colors[9]      # Gray
 )
 
 # DE-capable methods
-DE_METHODS <- c("scdistill", "scvi", "scanvi", "scdisinfact")
+DE_METHODS <- c("raw", "scdistill", "scdistill_fastmnn", "scvi", "scanvi", "scdisinfact")
 
 # ------------------------------------------------------------------------------
 # Scenario definitions
 # ------------------------------------------------------------------------------
-SCENARIOS <- 1:6
+SCENARIOS <- c(1:6)
 
 SCENARIO_NAMES <- c(
-
-"1" = "Scenario 1:\nBalanced",
+  "1" = "Scenario 1:\nBalanced",
   "2" = "Scenario 2:\nMultiple covariates",
   "3" = "Scenario 3:\nImbalanced batches",
   "4" = "Scenario 4:\nWeak confounding",
@@ -74,6 +87,33 @@ SCENARIO_NAMES_SHORT <- c(
   "5" = "S5: Strong conf",
   "6" = "S6: ZINB"
 )
+
+# ------------------------------------------------------------------------------
+# Grid scenarios: batch_effect_strength × biological_effect_strength
+# ------------------------------------------------------------------------------
+GRID_SCENARIOS <- c(9:16)
+
+# Grid scenarios 8-16:
+#   8: Medium batch / Weak bio (M/W)
+#   9-15: Full grid combinations
+#   16: Medium batch / Strong bio (M/S) - restored from backup
+
+GRID_SCENARIO_INFO <- tibble::tribble(
+  ~scenario, ~batch_strength, ~bio_strength, ~label,
+  8,  "medium", "weak",   "M/W",
+  9,  "weak",   "weak",   "W/W",
+  10, "weak",   "medium", "W/M",
+  11, "weak",   "strong", "W/S",
+  12, "medium", "medium", "M/M",
+  13, "strong", "weak",   "S/W",
+  14, "strong", "medium", "S/M",
+  15, "strong", "strong", "S/S",
+  16, "medium", "strong", "M/S"
+)
+
+# Factor levels for ordered plotting
+BATCH_LEVELS <- c("weak", "medium", "strong")
+BIO_LEVELS <- c("weak", "medium", "strong")
 
 # ------------------------------------------------------------------------------
 # Data loading functions
@@ -96,6 +136,8 @@ load_all_metrics <- function() {
       if (file.exists(metrics_path)) {
         data <- fromJSON(metrics_path)
         metrics <- data$metrics
+        # Convert NULL values to NA (for proper bind_rows handling)
+        metrics <- lapply(metrics, function(x) if (is.null(x)) NA else x)
         metrics$scenario <- scenario
         metrics$scenario_name <- SCENARIO_NAMES[as.character(scenario)]
         metrics$method <- method
@@ -126,18 +168,21 @@ load_de_results <- function(scenario, method) {
 
 #' Load ground truth DE from h5ad (requires reticulate)
 load_ground_truth <- function(scenario) {
+  # Use absolute path via DATA_DIR
+  data_path <- file.path(DATA_DIR, paste0("scenario", scenario), "data.h5ad")
+
   # Use Python to extract ground truth
   py_script <- sprintf('
 import scanpy as sc
 import pandas as pd
-adata = sc.read_h5ad("simulation/results/scenario%d/data.h5ad")
+adata = sc.read_h5ad("%s")
 gt = pd.DataFrame({
     "gene": adata.var_names.values,
     "gt_is_de": adata.var["is_de_gene"].values,
     "gt_lfc": adata.var["de_log2fc"].values
 })
 gt.to_csv("/tmp/gt_scenario%d.csv", index=False)
-', scenario, scenario)
+', data_path, scenario)
 
   system(paste("uv run python -c", shQuote(py_script)), intern = TRUE)
   read_csv(sprintf("/tmp/gt_scenario%d.csv", scenario), show_col_types = FALSE)
@@ -187,6 +232,11 @@ load_all_de_with_gt <- function() {
 
   bind_rows(records)
 }
+
+# ------------------------------------------------------------------------------
+# Common captions
+# ------------------------------------------------------------------------------
+DE_THRESHOLD_CAPTION <- "DE detection: FDR < 0.05, |LFC| >= 0.2"
 
 # ------------------------------------------------------------------------------
 # Plotting theme

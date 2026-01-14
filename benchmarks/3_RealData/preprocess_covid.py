@@ -354,6 +354,14 @@ def main():
     # Harmonize cell types
     adata_combined = harmonize_celltypes(adata_combined, verbose)
 
+    # Filter out "Other" cells (unmapped cell types)
+    n_before = adata_combined.n_obs
+    adata_combined = adata_combined[adata_combined.obs["celltype_major"] != "Other"].copy()
+    n_removed = n_before - adata_combined.n_obs
+    if verbose:
+        print(f"\n  Removed {n_removed} 'Other' cells ({100*n_removed/n_before:.1f}%)")
+        print(f"  Shape after Other removal: {adata_combined.shape}")
+
     # Ensure correct data types
     for col in ["study", "batch", "condition", "sample"]:
         adata_combined.obs[col] = adata_combined.obs[col].astype("category")

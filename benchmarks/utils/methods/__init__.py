@@ -15,6 +15,7 @@ from .seurat_harmony import SeuratHarmonyWrapper
 from .fastmnn import fastMNNWrapper
 from .liger import LIGERWrapper
 from .symphony import SymphonyWrapper
+from .raw import RawWrapper
 
 __all__ = [
     # Python-based methods
@@ -32,4 +33,6 @@ __all__ = [
     "fastMNNWrapper",
     "LIGERWrapper",
     "SymphonyWrapper",
+    # Baseline
+    "RawWrapper",
 ]
