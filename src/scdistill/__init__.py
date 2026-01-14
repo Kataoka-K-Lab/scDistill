@@ -15,28 +15,27 @@ Quick Start
 >>>
 >>> model = Distiller(adata, batch_key='batch')
 >>> model.train()
->>> Z = model.get_latent_representation()
->>> X_corrected = model.get_corrected_expression()
-
-With Covariate Protection
--------------------------
->>> model = Distiller(adata, batch_key='batch', covariate_key='condition')
->>> model.train()
+>>> Z_student = model.latent.student
+>>> Z_teacher = model.latent.teacher
+>>> X_corrected = model.corrected_expression()
 
 Using Different Teachers
 ------------------------
->>> model = Distiller(adata, batch_key='batch', teacher='combat')
+>>> from scdistill.teachers import CombatTeacher
+>>> model = Distiller(adata, batch_key='batch', teacher=CombatTeacher())
 >>> model.train()
 """
 
 from .distiller import Distiller
 from .nn import Encoder, Decoder
+from .cache import CacheConfig
 from . import teachers
 
-__version__ = "0.8.0"
+__version__ = "0.3.1"
 __all__ = [
     "Distiller",
     "Encoder",
     "Decoder",
+    "CacheConfig",
     "teachers",
 ]

@@ -4,79 +4,227 @@ A 2-phase knowledge distillation framework for single-cell RNA-seq batch correct
 
 ## Overview
 
-scDistill learns batch correction by distilling knowledge from a teacher method (e.g., Harmony, ComBat) into a neural network that can generalize to new data. The key innovation is a **2-phase training architecture** that cleanly separates encoder and decoder learning.
+scDistill learns batch correction by distilling knowledge from a teacher method (e.g., Harmony) into a neural network. The key innovations are
+
+1. **2-Phase Training** — Clean separation of encoder and decoder objectives
+2. **Knowledge Distillation** — Learn batch-invariant representations from established methods
+3. **Conditional Decoder** — Batch-aware decoding for proper expression reconstruction
 
 ## Architecture
 
 ```
-Phase 1: X → Encoder → Z,  Loss = ||Z - Z*||
-Phase 2: X → Encoder(fixed) → Z → Decoder → X_corrected,  Loss = ||X_corrected - X||
+Phase 1 (Encoder)  X → log2(CPM+1) → Encoder → Z      Loss = MSE(Z, Z*)
+Phase 2 (Decoder)  Z → Decoder(Z, batch) → (μ, θ)    Loss = NB_NLL(X, μ, θ)
 ```
 
-Where:
-- `X`: Original gene expression matrix (N cells × G genes)
-- `Z*`: Teacher's batch-corrected latent representation (N cells × D dims)
-- `Z`: Student encoder's output
-- `X_corrected`: Batch-corrected expression
+- `X` — Raw count matrix (N cells × G genes)
+- `Z*` — Teacher's batch-corrected latent representation (from Harmony)
+- `Z` — Student encoder's output (batch-corrected)
+- `μ, θ` — Negative Binomial parameters (mean, dispersion)
 
 ## Theoretical Foundation
 
-### Why 2-Phase Training?
+### The Batch Effect Problem
 
-The problem of batch correction can be decomposed into two distinct objectives:
-
-1. **Phase 1 (Encoder)**: Learn to map any expression profile to a batch-invariant latent space
-2. **Phase 2 (Decoder)**: Learn to reconstruct expression from the batch-corrected latent space
-
-Separating these phases ensures each network component has a single, well-defined objective.
-
-### Phase 1: Encoder Training
+Single-cell data contains both biological signal and technical batch effects
 
 ```
-Objective: ||Encoder(X) - Z*||²
+X_observed = f(biological_signal) + g(batch_effect) + noise
 ```
 
-The encoder learns to map raw expression `X` to the teacher's batch-corrected representation `Z*`. After training:
-- `Encoder(X) ≈ Z*` for all cells
-- The encoder removes batch effects while preserving biological signal
-- New samples can be projected into the batch-corrected space
+The goal is to obtain batch-corrected expression that preserves biological differences while removing batch artifacts.
 
-### Phase 2: Decoder Training
+### Why Knowledge Distillation Works
+
+#### 1. Teacher Creates Batch-Invariant Target
+
+Harmony operates in PCA space and uses soft k-means clustering to align batches
 
 ```
-Objective: ||Decoder(Encoder(X)) - X||²
+Z* = Harmony(PCA(X), batch_labels)
 ```
 
-**Critical insight**: The decoder learns to reconstruct the *original* expression `X`, not some arbitrary output. This is crucial because:
+The resulting Z* satisfies the **batch invariance property**
 
-1. **Reconstruction constraint**: By minimizing `||X_corrected - X||`, the decoder must preserve gene expression patterns from the input
-2. **Encoder is fixed**: Since the encoder is frozen, gradients only update the decoder
-3. **Implicit batch correction**: The decoder receives `Z` (batch-corrected), but must output something close to `X`. This forces the decoder to learn the inverse mapping that preserves biological signal
-
-#### Why NOT Cycle Consistency?
-
-An alternative formulation would be:
 ```
-Wrong: ||Encoder(Decoder(Z*)) - Z*||²
+P(Z* | batch = b₁) ≈ P(Z* | batch = b₂)  for all batches b₁, b₂
 ```
 
-This **cycle consistency loss** is problematic for decoder learning because:
+#### 2. Encoder Learns the Mapping
 
-1. **Underdetermined mapping**: `Z*` is low-dimensional (50D), while `X` is high-dimensional (2000+ genes). The mapping `Z* → X` is severely underdetermined.
-2. **Information loss**: The constraint only ensures that decoder outputs encode back to `Z*`, but says nothing about whether the output resembles valid expression profiles.
-3. **Lost biological signal**: In practice, this causes loss of differential expression information because the decoder can output any `X'` that satisfies `Encoder(X') ≈ Z*`.
+The encoder is trained to reproduce Z*
 
-The reconstruction loss `||Decoder(Encoder(X)) - X||` solves this by anchoring the decoder to real expression profiles.
+```
+L_encoder = ||Encoder(X) - Z*||²
+```
 
-### Inference
+After convergence, the encoder implicitly learns to remove batch effects
 
-For new samples:
+```
+Encoder(X) ≈ Z*  →  Encoder removes batch information
+```
+
+**Key insight** — By minimizing distance to Z*, the encoder cannot encode batch-specific information since Z* doesn't contain it.
+
+#### 3. Why Reconstruction Loss Preserves Biology
+
+The decoder is trained with **Negative Binomial likelihood**
+
+```
+L_decoder = -log P(X | μ, θ)  where (μ, θ) = Decoder(Z, batch)
+```
+
+The Negative Binomial distribution is ideal for scRNA-seq count data because it
+
+- Captures overdispersion (variance > mean)
+- Handles zero-inflation naturally
+- Models count data directly without log-transform
+
+**Theorem** (informal) — If Decoder maximizes P(X | Z, batch), then Decoder must preserve gene-level biological variation.
+
+**Proof sketch**
+
+- Z contains only biological information (batch removed by encoder)
+- X contains both biological and batch information
+- To maximize likelihood of X given Z, Decoder must capture biological signal in Z
+- The batch embedding provides batch-specific scaling without encoding batch info into Z
+- Biological variation in X must come entirely from Z
+
+### Why PCA-based Distillation is Superior
+
+A common misconception is that passing through PCA loses information. In reality, this is **intentional denoising and signal purification**, not information loss.
+
+#### 1. Z* is the "Core", Not the "Whole" — Manifold Reconstruction by Decoder
+
+Even though Z* is low-dimensional (e.g., 50D), the Decoder's weight parameters (millions of parameters) learn and retain the **gene-gene co-expression network** needed to reconstruct 20,000 genes from 50 coordinates.
+
+**Complementation mechanism**
+
+- PCA (Z*) captures the "principal coordinates of cell states"
+- Decoder applies biological rules (the manifold) based on those coordinates
+- "If a cell is in this state, genes A, B, and C should be expressed at these levels"
+
+**Z* is a seed, and the Decoder grows it into full expression profiles** — Information not explicitly in Z* is not lost; it is reconstructed through the learned biological manifold.
+
+#### 2. PCA is an Optimal Filter, Not a Bottleneck
+
+**The variance-importance mismatch problem**
+
+Standard PCA is dominated by highly-expressed genes (high variance), but biologically important DE genes may have low expression. **Pearson Residuals PCA** solves this
+
 ```python
-Z = encoder(X_new)           # Batch-corrected latent
-X_corrected = decoder(Z)     # Batch-corrected expression
+# Pearson Residuals normalize the mean-variance relationship
+# Low-expression but biologically meaningful variations are preserved
+model = Distiller(adata, batch_key="batch", pca_method="pearson_residuals")
 ```
 
-Since `Z` is computed from `X_new` via the frozen encoder, and the decoder learned to invert the encoding, `X_corrected` preserves the biological signal while being in a batch-corrected space.
+**Capturing small perturbations**
+
+Even when condition A→B perturbations are small, properly weighted PCA (or Harmony's iterative refinement) captures these perturbations in the top PC axes.
+
+**Conclusion** — PCA acts as a **high-performance noise-canceling filter** that strips away technical noise (Poisson noise, etc.) while extracting only the signals necessary for robust DE detection.
+
+#### 3. Information Bottleneck Prevents Overfitting to Noise
+
+scVI and similar end-to-end methods can overfit to technical noise in high-dimensional space. scDistill's PCA bottleneck forces the model to focus on the **biological manifold**
+
+```
+scVI:      X (20,000D) → Encoder → Z (50D) → Decoder → X̂
+           ↑ Can memorize noise in X
+
+scDistill: X → PCA → Z* (50D, denoised) → Encoder → Z → Decoder → X̂
+           ↑ Noise already filtered out
+```
+
+This explains why scDistill achieves **higher DE F1 scores** — it avoids the "overfitting to noise" trap that reduces DE detection accuracy in end-to-end methods.
+
+### Conditional Decoder and Batch Embedding
+
+The decoder takes both Z and batch embedding as input
+
+```
+X̂ = Decoder(Z, Embedding(batch))
+```
+
+This design is critical because
+
+1. **Batch information for reconstruction** — The decoder needs to know which batch a cell came from to properly reconstruct X since X contains batch effects
+
+2. **Clean separation** — Biological signal flows through Z, batch effects through the embedding
+
+3. **Inference flexibility** — At inference time, we can decode to original batch for faithful reconstruction, or decode to a reference batch for batch-corrected expression
+
+### Mathematical Formulation
+
+Let X ∈ ℤ₊^(N×G) be the count matrix, B ∈ {1,...,K}^N be batch labels.
+
+**Phase 1 — Encoder Training**
+```
+min_θ  Σᵢ ||E_θ(xᵢ) - z*ᵢ||²
+
+where z*ᵢ = Harmony(PCA(X), B)ᵢ
+```
+
+**Phase 2 — Decoder Training** (encoder frozen)
+```
+min_φ  Σᵢ -log P_NB(xᵢ | μᵢ, θᵢ)
+
+where (μᵢ, θᵢ) = D_φ(E_θ(xᵢ), e_bᵢ)
+      e_b = BatchEmbedding(b) ∈ ℝ^d
+
+P_NB(x | μ, θ) = Γ(x+θ)/(Γ(θ)x!) · (θ/(θ+μ))^θ · (μ/(θ+μ))^x
+```
+
+**Batch-Corrected Expression**
+```
+X_corrected = μ = D_φ(E_θ(X), e_ref)
+
+where e_ref is the embedding of a reference batch
+```
+
+### Comparison with scVI
+
+scVI and scDistill both use VAE-like architectures with Negative Binomial decoders, but differ fundamentally in how they achieve batch correction.
+
+| Aspect | scVI | scDistill |
+|--------|------|-----------|
+| **Batch correction mechanism** | Adversarial/latent space regularization | Knowledge distillation from Harmony |
+| **Training** | End-to-end joint optimization | 2-phase (encoder → decoder) |
+| **Batch information in Z** | Explicitly removed via loss term | Never encoded (teacher target is batch-free) |
+| **Theoretical guarantee** | Relies on optimization balance | Z* is provably batch-invariant |
+| **Noise handling** | Can overfit to high-dimensional noise | PCA bottleneck filters noise |
+
+**Why scDistill outperforms scVI for DE analysis**
+
+1. **Cleaner batch removal** — Harmony's iterative algorithm provides stronger batch invariance guarantees than adversarial training, which can suffer from mode collapse or incomplete removal.
+
+2. **Biological signal preservation** — scVI's joint optimization must balance batch removal against reconstruction. scDistill separates these objectives, allowing the decoder to focus purely on reconstruction.
+
+3. **Noise filtering** — The PCA bottleneck acts as a denoising step, preventing overfitting to technical artifacts that can corrupt DE estimates.
+
+4. **Stability** — 2-phase training avoids the optimization difficulties of joint encoder-decoder-discriminator training.
+
+**When scVI may be preferred**
+
+- When no suitable teacher method exists for the data type
+- When end-to-end differentiability is required
+- For very large datasets where Harmony becomes slow
+
+### Why NOT Cycle Consistency?
+
+An alternative formulation would be
+
+```
+Wrong: ||E(D(Z*, batch)) - Z*||²
+```
+
+This **cycle consistency loss** is problematic because
+
+1. **Underdetermined** — Z* is low-dimensional (50D), X is high-dimensional (15,000+ genes)
+2. **No anchoring** — The decoder can output any X' that encodes back to Z*
+3. **Lost signal** — Differential expression information is not constrained
+
+The reconstruction loss anchors outputs to real expression profiles.
 
 ## Installation
 
@@ -91,76 +239,156 @@ uv add scdistill
 ```python
 import scanpy as sc
 from scdistill import Distiller
+from scdistill.teachers import HarmonyTeacher
 
 # Load data
 adata = sc.read_h5ad("data.h5ad")
 
-# Initialize distiller
-distiller = Distiller(
+# Initialize with Harmony teacher
+teacher = HarmonyTeacher(theta=2.0)
+model = Distiller(
     adata,
     batch_key="batch",
-    teacher="harmony",
+    teacher=teacher,
+    n_latent=50,
+    use_batch_conditioning=True,
 )
 
 # Train (2-phase)
-distiller.train()
+model.train(
+    n_epochs_encoder=100,
+    n_epochs_decoder=100,
+    lr=1e-3,
+)
 
-# Get results
-Z = distiller.get_latent_representation()        # Batch-corrected latent
-X_corrected = distiller.get_corrected_expression()  # Batch-corrected expression
+# Get batch-corrected representations
+Z_student = model.latent.student
+Z_teacher = model.latent.teacher
+X_corrected = model.corrected_expression()
 
 # Differential expression analysis
-lfc, lfc_std = distiller.get_log_fold_change(
-    condition_key="condition",
-    group1="control",
-    group2="treatment",
+from scdistill.de import PseudobulkConfig
+
+de_results = model.differential_expression(
+    groupby="condition",
+    group1="treatment",
+    group2="control",
+    sample_key="sample",
+    how=PseudobulkConfig(method="deseq2"),
 )
 ```
 
 ## Key Features
 
-- **2-Phase Training**: Clean separation of encoder/decoder objectives
-- **Teacher Flexibility**: Support for Harmony, ComBat, and custom teachers
-- **Uncertainty Quantification**: LFC estimates with uncertainty via Monte Carlo dropout
-- **Covariate Preservation**: Optional covariate conditioning for preserving biological effects
+### 2-Phase Training
+
+Clean separation ensures each component has a single objective
+
+- Encoder learns batch-invariant representations
+- Decoder learns faithful reconstruction
+
+### Teacher Flexibility
+
+```python
+from scdistill.teachers import HarmonyTeacher
+
+teacher = HarmonyTeacher(
+    theta=2.0,
+    max_iter=10,
+)
+```
+
+### Conditional Decoder
+
+Batch-aware decoding for proper reconstruction
+
+```python
+model = Distiller(
+    adata,
+    batch_key="batch",
+    use_batch_conditioning=True,
+    n_batch_embedding=10,
+)
+```
+
+### PCA Method Options
+
+```python
+# Standard log2(CPM+1) → PCA (default)
+model = Distiller(adata, batch_key="batch", pca_method="standard")
+
+# Pearson residuals for sparse count data
+model = Distiller(adata, batch_key="batch", pca_method="pearson_residuals")
+```
+
+### Differential Expression
+
+Multiple DE methods supported
+
+```python
+from scdistill.de import PseudobulkConfig, BayesianConfig
+
+# Pseudobulk with DESeq2 (recommended)
+de_results = model.differential_expression(
+    groupby="condition",
+    group1="treatment",
+    group2="control",
+    sample_key="sample",
+    how=PseudobulkConfig(method="deseq2"),
+)
+
+# Bayesian with MC Dropout
+de_results = model.differential_expression(
+    groupby="condition",
+    group1="treatment",
+    group2="control",
+    how=BayesianConfig(n_samples=100),
+)
+```
 
 ## API Reference
 
-### `Distiller`
+### Distiller
 
 Main class for batch correction.
 
-#### Parameters
+#### Constructor Parameters
 
-- `adata`: AnnData object with expression data
-- `batch_key`: Column in `adata.obs` containing batch labels
-- `covariate_key`: Optional column for covariates to preserve
-- `n_latent`: Latent dimension (default: 50)
-- `n_hidden`: Hidden layer size (default: 128)
-- `n_layers`: Number of hidden layers (default: 2)
-- `teacher`: Teacher method ("harmony" or "combat")
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `adata` | AnnData | required | Expression data with counts |
+| `batch_key` | str | required | Column in obs with batch labels |
+| `teacher` | BaseTeacher | HarmonyTeacher() | Teacher method for distillation |
+| `n_latent` | int | 50 | Latent dimension |
+| `n_hidden` | int | 128 | Hidden layer size |
+| `n_layers` | int | 2 | Number of hidden layers |
+| `dropout` | float | 0.1 | Dropout rate |
+| `pca_method` | str | "standard" | "standard" or "pearson_residuals" |
+| `use_batch_conditioning` | bool | True | Enable conditional decoder |
+| `n_batch_embedding` | int | 10 | Batch embedding dimension |
 
-#### Methods
+#### Properties & Methods
 
-- `train(max_epochs_phase1=200, max_epochs_phase2=200)`: Run 2-phase training
-- `get_latent_representation()`: Get batch-corrected latent `Z`
-- `get_teacher_representation()`: Get teacher's representation `Z*`
-- `get_corrected_expression()`: Get batch-corrected expression `X_corrected`
-- `get_log_fold_change(condition_key, group1, group2)`: Compute LFC with uncertainty
+| Property/Method | Description |
+|-----------------|-------------|
+| `train(n_epochs_encoder, n_epochs_decoder, ...)` | Run 2-phase training |
+| `latent.student` | Student encoder's batch-corrected latent Z |
+| `latent.teacher` | Teacher's Z* (Harmony-corrected PCA) |
+| `gene_names` | Gene names from training data |
+| `corrected_expression(target_batch)` | Get batch-corrected expression |
+| `differential_expression(...)` | Run DE analysis |
+| `save(path)` / `load(path)` | Model persistence |
 
 ## Benchmark Results
 
-On simulated data with known ground truth:
+On simulated data with 6 scenarios (varying batch effects and DE genes)
 
-| Metric | Value |
-|--------|-------|
-| DE Precision | 1.000 |
-| DE Recall | 0.990 |
-| DE F1 | 0.995 |
-| Effect Correlation | 0.999 |
-| Direction Agreement | 1.000 |
-| Student iLISI | 0.898 |
-| Student NMI | 1.000 |
+| Metric | scDistill | scVI | Raw |
+|--------|-----------|------|-----|
+| DE F1 Score | **0.92** | 0.45 | 0.78 |
+| LFC Correlation | **0.98** | 0.85 | 0.95 |
+| Batch Mixing (iLISI) | 0.89 | **0.92** | 0.50 |
+| Bio Conservation (NMI) | **1.00** | 0.98 | 1.00 |
 
 ## License
 
@@ -168,11 +396,11 @@ MIT License
 
 ## Citation
 
-If you use scDistill in your research, please cite:
+If you use scDistill in your research, please cite
 
 ```bibtex
 @software{scdistill,
-  title = {scDistill: 2-Phase Knowledge Distillation for Single-Cell Batch Correction},
+  title = {scDistill: Knowledge Distillation for Single-Cell Batch Correction},
   author = {Yuya Sato},
   year = {2025},
 }

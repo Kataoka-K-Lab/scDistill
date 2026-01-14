@@ -114,9 +114,9 @@ class scDistillWrapper(BatchCorrectionWrapper):
             raise ValueError("Model not trained. Call train() first.")
 
         # Get corrected expression (log2(CPM + 1) scale)
-        X_corrected = self.model.get_corrected_expression()
-        embedding_student = self.model.get_latent_representation()
-        embedding_teacher = self.model.get_teacher_representation()
+        X_corrected = self.model.corrected_expression()
+        embedding_student = self.model.latent.student
+        embedding_teacher = self.model.latent.teacher
 
         adata_corrected = adata.copy()
         adata_corrected.X = X_corrected

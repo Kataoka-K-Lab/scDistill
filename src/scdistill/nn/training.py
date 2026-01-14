@@ -14,7 +14,10 @@ import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
 import scipy.sparse as sp
-from typing import Dict, Optional, Union
+from typing import Dict, Optional, Union, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ..cache import CacheConfig
 from tqdm import tqdm
 
 from .encoder import Encoder
@@ -146,6 +149,51 @@ def nb_nll(
     return -ll.mean()
 
 
+def _compute_latent(
+    encoder: Encoder,
+    X_norm: Union[np.ndarray, sp.spmatrix],
+    device: str,
+    batch_size: int,
+) -> np.ndarray:
+    """Compute latent representation for checkpointing.
+
+    Parameters
+    ----------
+    encoder : Encoder
+        Encoder model.
+    X_norm : array-like
+        Normalized expression (N, G). Can be sparse.
+    device : str
+        Device string.
+    batch_size : int
+        Batch size for inference.
+
+    Returns
+    -------
+    latent : np.ndarray
+        Latent representation (N, D).
+    """
+    encoder.eval()
+    n_cells = X_norm.shape[0]
+    n_latent = encoder.n_latent
+
+    latent = np.empty((n_cells, n_latent), dtype=np.float32)
+
+    with torch.no_grad():
+        for i in range(0, n_cells, batch_size):
+            end_idx = min(i + batch_size, n_cells)
+            if sp.issparse(X_norm):
+                X_batch = X_norm[i:end_idx].toarray()
+            else:
+                X_batch = X_norm[i:end_idx]
+            X_tensor = torch.from_numpy(X_batch.astype(np.float32)).to(device)
+            Z_batch = encoder(X_tensor)
+            latent[i:end_idx] = Z_batch.cpu().numpy()
+
+    encoder.train()
+    return latent
+
+
 def train_encoder(
     encoder: Encoder,
     X_norm: Union[np.ndarray, sp.spmatrix],
@@ -158,6 +206,7 @@ def train_encoder(
     early_stopping: bool = True,
     patience: int = 10,
     num_workers: int = 0,
+    cache_config: Optional["CacheConfig"] = None,
 ) -> Dict[str, list]:
     """Train encoder to distill teacher embeddings.
 
@@ -246,6 +295,24 @@ def train_encoder(
         history['loss'].append(avg_loss)
         epoch_iter.set_postfix(loss=f"{avg_loss:.4f}")
 
+        # Checkpoint saving
+        if cache_config is not None and cache_config.should_save(epoch):
+            from ..cache import save_checkpoint
+
+            # Compute latent if requested
+            latent = None
+            if cache_config.save_latent:
+                latent = _compute_latent(encoder, X_norm, device, batch_size)
+
+            save_checkpoint(
+                cache_config=cache_config,
+                epoch=epoch,
+                encoder=encoder,
+                decoder=None,
+                latent=latent,
+                loss=avg_loss,
+            )
+
         if early_stopping:
             if avg_loss < best_loss - 1e-4:
                 best_loss = avg_loss
@@ -283,6 +350,7 @@ def train_decoder(
     early_stopping: bool = True,
     patience: int = 10,
     num_workers: int = 0,
+    cache_config: Optional["CacheConfig"] = None,
 ) -> Dict[str, list]:
     """Train decoder with frozen encoder.
 
@@ -411,6 +479,19 @@ def train_decoder(
         history['epoch'].append(epoch)
         history['loss'].append(avg_loss)
         epoch_iter.set_postfix(loss=f"{avg_loss:.4f}")
+
+        # Checkpoint saving
+        if cache_config is not None and cache_config.should_save(epoch):
+            from ..cache import save_checkpoint
+
+            save_checkpoint(
+                cache_config=cache_config,
+                epoch=epoch,
+                encoder=encoder,
+                decoder=decoder,
+                latent=None,  # Don't recompute latent during decoder phase
+                loss=avg_loss,
+            )
 
         if early_stopping:
             if avg_loss < best_loss - 1e-4:

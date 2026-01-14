@@ -10,8 +10,10 @@ Example
 >>> from scdistill import Distiller
 >>> model = Distiller(adata, batch_key="batch")
 >>> model.train()
->>> Z = model.get_latent_representation()
->>> X_corrected = model.get_corrected_expression()
+>>> Z_teacher = model.latent.teacher
+>>> Z_student = model.latent.student
+>>> X_corrected = model.corrected_expression()
+>>> genes = model.gene_names
 
 >>> # With different teacher
 >>> from scdistill.teachers import CombatTeacher
@@ -29,6 +31,7 @@ from anndata import AnnData
 
 if TYPE_CHECKING:
     from .de import PseudobulkConfig, BayesianConfig
+    from .cache import CacheConfig
 
 from .nn.encoder import Encoder
 
@@ -42,6 +45,91 @@ from .nn.training import (
 from .nn.inference import get_corrected_expression as _get_corrected_expression
 from .teachers.base import BaseTeacher
 from .teachers import HarmonyTeacher
+
+
+class LatentRepresentation:
+    """Container for latent representations.
+
+    Provides access to teacher and student latent representations
+    via property accessors.
+
+    Attributes
+    ----------
+    teacher : np.ndarray
+        Teacher's batch-corrected latent representation Z* (from Harmony).
+    student : np.ndarray
+        Student encoder's latent representation Z.
+
+    Examples
+    --------
+    >>> model.train()
+    >>> Z_teacher = model.latent.teacher
+    >>> Z_student = model.latent.student
+    """
+
+    def __init__(self, distiller: "Distiller"):
+        self._distiller = distiller
+
+    @property
+    def teacher(self) -> np.ndarray:
+        """Teacher's batch-corrected latent representation Z*.
+
+        Returns
+        -------
+        Z_teacher : np.ndarray
+            Latent representation from teacher (N, n_latent).
+        """
+        if self._distiller._Z_teacher is None:
+            raise ValueError("Model not trained. Run train() first.")
+        return self._distiller._Z_teacher.copy()
+
+    @property
+    def student(self) -> np.ndarray:
+        """Student encoder's latent representation Z.
+
+        Returns
+        -------
+        Z_student : np.ndarray
+            Latent representation from encoder (N, n_latent).
+        """
+        return self._compute(batch_size=2048)
+
+    def _compute(self, batch_size: int = 2048) -> np.ndarray:
+        """Compute student encoder's latent representation.
+
+        Parameters
+        ----------
+        batch_size : int, default=2048
+            Batch size for inference.
+
+        Returns
+        -------
+        Z : np.ndarray
+            Latent representation (n_cells, n_latent).
+        """
+        d = self._distiller
+        if not d.is_trained:
+            raise ValueError("Model not trained. Run train() first.")
+
+        d.encoder.to(d.device)
+        d.encoder.eval()
+
+        X_input = d._X_input
+        n_cells = X_input.shape[0]
+        use_cuda = d.device != "cpu"
+
+        result = np.empty((n_cells, d.n_latent), dtype=np.float32)
+
+        with torch.inference_mode():
+            for i in range(0, n_cells, batch_size):
+                end_idx = min(i + batch_size, n_cells)
+                X_batch = d._to_dense(X_input[i:end_idx])
+                X_tensor = torch.from_numpy(np.asarray(X_batch, dtype=np.float32))
+                X_tensor = X_tensor.to(d.device, non_blocking=use_cuda)
+                Z_batch = d.encoder(X_tensor)
+                result[i:end_idx] = Z_batch.cpu().numpy()
+
+        return result
 
 
 class Distiller:
@@ -146,6 +234,9 @@ class Distiller:
         self.is_trained: bool = False
         self.history: dict = {}
 
+        # Lazy-initialized latent representation container
+        self._latent_repr: Optional[LatentRepresentation] = None
+
     def _prepare_input_data(self, adata: AnnData) -> tuple:
         """Prepare input data: raw counts → log2(CPM + 1).
 
@@ -221,6 +312,7 @@ class Distiller:
         early_stopping: bool = True,
         patience: int = 10,
         verbose: bool = True,
+        cache_config: Optional["CacheConfig"] = None,
     ) -> "Distiller":
         """Train the 3-step model.
 
@@ -240,6 +332,10 @@ class Distiller:
             Epochs to wait for improvement.
         verbose : bool, default=True
             Print progress.
+        cache_config : CacheConfig, optional
+            Configuration for checkpoint caching. If provided, saves model
+            checkpoints at specified intervals during training.
+            Example: CacheConfig(cache_dir="./checkpoints", save_every_n_epochs=10)
 
         Returns
         -------
@@ -341,6 +437,12 @@ class Distiller:
             dropout=self.dropout,
         )
 
+        # Create cache config for encoder phase
+        encoder_cache_config = None
+        if cache_config is not None:
+            from dataclasses import replace
+            encoder_cache_config = replace(cache_config, _phase='encoder')
+
         history_encoder = train_encoder(
             encoder=self.encoder,
             X_norm=self._X_input,
@@ -352,6 +454,7 @@ class Distiller:
             verbose=verbose,
             early_stopping=early_stopping,
             patience=patience,
+            cache_config=encoder_cache_config,
         )
 
         # === Phase 2b: Decoder Training ===
@@ -373,6 +476,12 @@ class Distiller:
             use_batch_conditioning=self.use_batch_conditioning,
         )
 
+        # Create cache config for decoder phase
+        decoder_cache_config = None
+        if cache_config is not None:
+            from dataclasses import replace
+            decoder_cache_config = replace(cache_config, _phase='decoder')
+
         history_decoder = train_decoder(
             encoder=self.encoder,
             decoder=self.decoder,
@@ -387,6 +496,7 @@ class Distiller:
             verbose=verbose,
             early_stopping=early_stopping,
             patience=patience,
+            cache_config=decoder_cache_config,
         )
 
         # Store history
@@ -405,71 +515,33 @@ class Distiller:
 
         return self
 
-    def get_teacher_representation(self) -> np.ndarray:
-        """Get Z* (Teacher-corrected latent from Phase 1)."""
-        if self._Z_teacher is None:
-            raise ValueError("Model not trained. Run train() first.")
-        return self._Z_teacher.copy()
-
-    def get_latent_representation(
-        self,
-        cell_idx: Optional[np.ndarray] = None,
-        batch_size: int = 2048,
-    ) -> np.ndarray:
-        """Get batch-corrected latent Z from student Encoder.
-
-        Parameters
-        ----------
-        cell_idx : np.ndarray, optional
-            Indices of cells to process. Default is all cells.
-        batch_size : int, default=2048
-            Batch size for inference (for memory efficiency).
+    @property
+    def latent(self) -> LatentRepresentation:
+        """Access latent representations.
 
         Returns
         -------
-        Z : np.ndarray
-            Latent representation (n_cells, n_latent).
+        LatentRepresentation
+            Container with `.teacher` and `.student` properties.
+
+        Examples
+        --------
+        >>> model.train()
+        >>> Z_teacher = model.latent.teacher
+        >>> Z_student = model.latent.student
         """
-        if not self.is_trained:
-            raise ValueError("Model not trained. Run train() first.")
+        if self._latent_repr is None:
+            self._latent_repr = LatentRepresentation(self)
+        return self._latent_repr
 
-        self.encoder.to(self.device)
-        self.encoder.eval()
-
-        if cell_idx is None:
-            X_input = self._X_input
-            n_cells = X_input.shape[0]
-        else:
-            X_input = self._X_input[cell_idx]
-            n_cells = len(cell_idx)
-
-        use_cuda = self.device != "cpu"
-
-        # Pre-allocate result array
-        result = np.empty((n_cells, self.n_latent), dtype=np.float32)
-
-        with torch.inference_mode():
-            for i in range(0, n_cells, batch_size):
-                end_idx = min(i + batch_size, n_cells)
-                X_batch = self._to_dense(X_input[i:end_idx])
-
-                # Transfer to device (non_blocking for GPU)
-                X_tensor = torch.from_numpy(np.asarray(X_batch, dtype=np.float32))
-                X_tensor = X_tensor.to(self.device, non_blocking=use_cuda)
-
-                Z_batch = self.encoder(X_tensor)
-                result[i:end_idx] = Z_batch.cpu().numpy()
-
-        return result
-
-    def get_corrected_expression(
+    def corrected_expression(
         self,
         cell_idx: Optional[np.ndarray] = None,
         genes: Optional[List[str]] = None,
         batch_size: int = 2048,
         target_batch: Optional[int] = None,
     ) -> np.ndarray:
-        """Get batch-corrected expression from Decoder.
+        """Batch-corrected expression from Decoder.
 
         Returns expression in log2(CPM+1) scale, matching the input scale.
 
@@ -522,8 +594,15 @@ class Distiller:
 
         return result
 
-    def get_gene_names(self) -> np.ndarray:
-        """Get gene names."""
+    @property
+    def gene_names(self) -> np.ndarray:
+        """Gene names from training data.
+
+        Returns
+        -------
+        gene_names : np.ndarray
+            Array of gene names.
+        """
         if self._gene_names is None:
             raise ValueError("Model not prepared. Run train() first.")
         return self._gene_names.copy()
