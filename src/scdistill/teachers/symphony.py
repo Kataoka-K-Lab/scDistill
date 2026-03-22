@@ -193,6 +193,11 @@ d_param <- min({self.n_pcs}, n_genes - 1, n_cells - 1)
 cat("Building reference with", n_cells, "cells and", n_genes, "genes...\\n")
 cat("Using d =", d_param, "PCs\\n")
 
+# Match harmonypy's auto K logic: min(round(N/30), 100)
+K_auto <- min(round(n_cells / 30), 100)
+K_auto <- max(K_auto, 1)
+cat("Using K =", K_auto, "(auto: min(round(N/30), 100))\\n")
+
 reference <- symphony::buildReference(
   exp_ref = expr_mat_sparse,
   metadata_ref = obs_df,
@@ -203,7 +208,7 @@ reference <- symphony::buildReference(
   vargenes_method = "vst",
   topn = min(2000, n_genes),
   d = d_param,
-  K = max(1, min(10, n_cells %/% 10)),  # Adjust cluster number for small datasets
+  K = K_auto,
   theta = {self.theta}
 )
 

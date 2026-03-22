@@ -31,7 +31,10 @@ class scDisInFactWrapper(BatchCorrectionWrapper):
     Parameters
     ----------
     Ks : list, optional
-        Latent factor dimensions [shared, diff], default [8, 4].
+        Latent factor dimensions. Format: [shared_dim, diff_dim_1, diff_dim_2, ...]
+        - Ks[0]: Shared factor dimension (batch-invariant biological signal)
+        - Ks[1:]: Differential factor dimensions for each condition key
+        Default [8, 4] assumes 1 condition key (e.g., treated vs control).
     batch_size : int, default=64
         Training batch size.
     lr : float, default=0.0005
@@ -57,6 +60,7 @@ class scDisInFactWrapper(BatchCorrectionWrapper):
         env_path: str = "/home/yuyasato/micromamba/envs/scdisinfact/bin/python",
         **kwargs,
     ):
+        # Default Ks for 1 condition key: [shared_dim=8, diff_dim=4]
         if Ks is None:
             Ks = [8, 4]
 
@@ -139,6 +143,22 @@ print("Creating dataset...")
 condition_key_list = ["{self.condition_key}"] if "{self.condition_key}" in adata.obs.columns else []
 print(f"Using condition_key: {{condition_key_list}}")
 
+# Validate Ks matches number of condition keys
+# Ks format: [shared_dim, diff_dim_1, diff_dim_2, ...]
+# len(Ks) should be 1 + len(condition_key_list)
+Ks = {self.Ks}
+expected_ks_len = 1 + len(condition_key_list)
+if len(Ks) != expected_ks_len:
+    print(f"WARNING: Ks={{Ks}} has {{len(Ks)}} elements, but expected {{expected_ks_len}} for {{len(condition_key_list)}} condition keys")
+    print(f"  Adjusting Ks to match condition keys...")
+    if len(condition_key_list) == 0:
+        Ks = [Ks[0]]  # Only shared factor
+    else:
+        # Pad or truncate diff dimensions
+        diff_dim = Ks[1] if len(Ks) > 1 else 4
+        Ks = [Ks[0]] + [diff_dim] * len(condition_key_list)
+    print(f"  Adjusted Ks: {{Ks}}")
+
 data_dict = create_scdisinfact_dataset(
     counts=counts,
     meta_cells=adata.obs,
@@ -148,10 +168,11 @@ data_dict = create_scdisinfact_dataset(
 
 # Create model
 print("Creating model...")
+print(f"Final Ks: {{Ks}}")
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 model = scdisinfact(
     data_dict,
-    Ks={self.Ks},
+    Ks=Ks,  # Use validated/adjusted Ks
     batch_size={self.batch_size},
     interval=10,
     lr={self.lr},
@@ -163,7 +184,7 @@ model = scdisinfact(
 
 # Train
 print("Training...")
-model.train_model(nepochs={self.n_epochs})
+model.train_model(nepochs={self.n_epochs}, recon_loss="NB")
 
 # Get corrected expression
 print("Getting corrected expression...")
@@ -174,13 +195,16 @@ all_z_comm = []
 all_z_diff = []
 
 for ds in data_dict['datasets']:
-    batch_id = torch.zeros(len(ds.counts), 1, dtype=torch.long)
-    result = model.inference(ds.counts, batch_id)
-    z_comm = result['z_c']
-    z_diff_list = result['z_d']
-    z_diff = torch.cat(z_diff_list, dim=1) if z_diff_list else torch.zeros(len(ds.counts), 0)
-    all_z_comm.append(z_comm.detach().cpu().numpy())
-    all_z_diff.append(z_diff.detach().cpu().numpy())
+    with torch.no_grad():
+        result = model.inference(
+            counts=ds.counts_norm.to(model.device),
+            batch_ids=ds.batch_id[:,None].to(model.device)
+        )
+        z_comm = result['mu_c']
+        z_diff_list = result['mu_d']
+        z_diff = torch.cat(z_diff_list, dim=1) if z_diff_list else torch.zeros(len(ds.counts), 0)
+        all_z_comm.append(z_comm.detach().cpu().numpy())
+        all_z_diff.append(z_diff.detach().cpu().numpy())
 
 # Combine latent representations
 z_comm_combined = np.vstack(all_z_comm)
@@ -193,11 +217,17 @@ for col in meta_cells_for_predict.columns:
     if hasattr(meta_cells_for_predict[col], 'cat'):
         meta_cells_for_predict[col] = meta_cells_for_predict[col].astype(str)
 
+# Use first batch name as reference batch for batch correction
+ref_batch = data_dict["matching_dict"]["batch_name"][0]
+print(f"Using reference batch for correction: {{ref_batch}}")
+
 corrected = model.predict_counts(
     input_counts=counts,
     meta_cells=meta_cells_for_predict,
     condition_keys=condition_key_list,
-    batch_key="{batch_key}"
+    batch_key="{batch_key}",
+    predict_conds=None,
+    predict_batch=ref_batch
 )
 corrected_combined = np.array(corrected)
 

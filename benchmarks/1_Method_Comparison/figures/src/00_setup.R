@@ -27,43 +27,50 @@ dir.create(FIGURES_DIR, showWarnings = FALSE, recursive = TRUE)
 npg_colors <- pal_npg("nrc")(10)
 
 METHODS <- c(
-  "raw",  # Baseline (no batch correction)
-  "scdistill", "scdistill_fastmnn", "scvi", "scanvi", "scdisinfact",
-  "harmonypy", "bbknn", "fastmnn", "liger", "symphony"
+  # Baseline
+  "raw",
+  # Low-dimensional methods (no DE) - chronological order
+  "fastmnn",    # 2018
+  "harmonypy",  # 2019
+  "bbknn",      # 2019
+  "liger",      # 2019
+  "symphony",   # 2021
+  # Generative models (DE-capable) - chronological order
+  "scvi",       # 2018
+  "scanvi",     # 2019
+  "scdisinfact", # 2023
+  "scdistill"   # ours
 )
 
 METHOD_LABELS <- c(
   "raw" = "Raw (no correction)",
-  "scdistill" = "scDistill (Harmony)",
-  "scdistill_fastmnn" = "scDistill (fastMNN)",
+  "fastmnn" = "FastMNN",
+  "harmonypy" = "Harmony",
+  "bbknn" = "BBKNN",
+  "liger" = "LIGER",
+  "symphony" = "Symphony",
   "scvi" = "scVI",
   "scanvi" = "scANVI",
   "scdisinfact" = "scDisInFact",
-  "harmonypy" = "Harmony",
-  "bbknn" = "BBKNN",
-  "fastmnn" = "FastMNN",
-  "liger" = "LIGER",
-  "symphony" = "Symphony"
+  "scdistill" = "scDistill"
 )
 
 # Custom colors for better distinction
-# LIGER uses purple instead of default to avoid overlap with scDistill (red)
 METHOD_COLORS <- c(
   "raw" = "#808080",              # Gray (baseline)
-  "scdistill" = npg_colors[1],    # Red
-  "scdistill_fastmnn" = "#8B0000", # Dark red (distinguish from scDistill)
+  "fastmnn" = npg_colors[7],      # Pink
+  "harmonypy" = npg_colors[5],    # Purple
+  "bbknn" = npg_colors[6],        # Brown
+  "liger" = "#9467BD",            # Distinct purple/violet
+  "symphony" = npg_colors[9],     # Gray
   "scvi" = npg_colors[2],         # Blue
   "scanvi" = npg_colors[3],       # Orange
   "scdisinfact" = npg_colors[4],  # Green
-  "harmonypy" = npg_colors[5],    # Purple
-  "bbknn" = npg_colors[6],        # Brown
-  "fastmnn" = npg_colors[7],      # Pink
-  "liger" = "#9467BD",            # Distinct purple/violet
-  "symphony" = npg_colors[9]      # Gray
+  "scdistill" = npg_colors[1]     # Red (ours)
 )
 
-# DE-capable methods
-DE_METHODS <- c("raw", "scdistill", "scdistill_fastmnn", "scvi", "scanvi", "scdisinfact")
+# DE-capable methods (generative models) - order for plotting
+DE_METHODS <- c("scvi", "scanvi", "scdisinfact", "scdistill")
 
 # ------------------------------------------------------------------------------
 # Scenario definitions
@@ -262,7 +269,7 @@ save_plot <- function(p, filename, width = 10, height = 8) {
   )
   ggsave(
     file.path(FIGURES_DIR, paste0(filename, ".png")),
-    p, width = width, height = height, dpi = 300
+    p, width = width, height = height, dpi = 600
   )
   message("Saved: ", filename, ".pdf/png")
 }

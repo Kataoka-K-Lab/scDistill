@@ -16,7 +16,8 @@ scripts <- c(
   "03_umap.R",
   "04_execution_time.R",
   "05_metrics_comparison.R",
-  "06_de_summary.R"
+  "06_de_summary.R",
+  "07_grid_scenarios.R"
 )
 
 src_dir <- here::here("benchmarks/2_Teachers/figures/src")

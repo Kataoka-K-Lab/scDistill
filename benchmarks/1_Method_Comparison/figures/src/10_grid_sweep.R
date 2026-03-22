@@ -66,6 +66,35 @@ grid_metrics <- load_grid_metrics()
 message("Loaded ", nrow(grid_metrics), " records from grid scenarios")
 
 # ------------------------------------------------------------------------------
+# Load DESeq2-based DE comparison data
+# ------------------------------------------------------------------------------
+de_comparison_path <- file.path(FIGURES_DIR, "data", "de_comparison.csv")
+
+if (file.exists(de_comparison_path)) {
+  de_comparison <- read_csv(de_comparison_path, show_col_types = FALSE) %>%
+    filter(scenario %in% c(8, GRID_SCENARIOS)) %>%
+    select(scenario, method, de_method, de_f1_deseq2 = de_f1)
+
+  # Add DESeq2 DE F1 to grid_metrics (for Native vs DESeq2 comparison)
+  # Native DE is already in grid_metrics as de_f1
+  grid_metrics <- grid_metrics %>%
+    rename(de_f1_native = de_f1) %>%
+    left_join(
+      de_comparison %>%
+        filter(de_method == "DESeq2") %>%
+        select(scenario, method, de_f1_deseq2),
+      by = c("scenario", "method")
+    )
+
+  message("Added DESeq2 DE F1 from de_comparison.csv")
+} else {
+  message("de_comparison.csv not found, using only Native DE")
+  grid_metrics <- grid_metrics %>%
+    rename(de_f1_native = de_f1) %>%
+    mutate(de_f1_deseq2 = NA_real_)
+}
+
+# ------------------------------------------------------------------------------
 # Figure 1: Batch strength sweep (Bio fixed at Medium)
 # ------------------------------------------------------------------------------
 create_batch_sweep <- function(df, metric_col, metric_label, ylim = c(0, 1)) {
@@ -241,38 +270,92 @@ create_heatmap_comparison <- function(df, metric_col, metric_label, methods_to_s
 # Generate figures
 # ==============================================================================
 
-# --- DE F1 Sweep ---
-message("\nGenerating DE F1 sweep figures...")
+# --- DE F1 Sweep (Native DE only) ---
+message("\nGenerating DE F1 sweep figures (Native DE only)...")
 
-p_batch_de <- create_batch_sweep(
-  grid_metrics %>% filter(method %in% DE_METHODS),
-  "de_f1", "DE F1 Score"
-)
+de_sweep_data <- grid_metrics %>%
+  filter(method %in% DE_METHODS) %>%
+  filter(!is.na(de_f1_native)) %>%
+  mutate(method_label = factor(method_label, levels = METHOD_LABELS[DE_METHODS]))
 
-p_bio_de <- create_bio_sweep(
-  grid_metrics %>% filter(method %in% DE_METHODS),
-  "de_f1", "DE F1 Score"
-)
+# DE sweep colors (matching METHOD_COLORS)
+de_sweep_colors <- setNames(METHOD_COLORS[DE_METHODS], METHOD_LABELS[DE_METHODS])
+
+create_batch_sweep_de <- function(df) {
+  sweep_data <- df %>% filter(bio_strength == "medium")
+  if (nrow(sweep_data) == 0) return(NULL)
+
+  ggplot(sweep_data, aes(x = batch_strength, y = de_f1_native,
+                          color = method_label, group = method_label)) +
+    geom_line(linewidth = 1) +
+    geom_point(size = 3) +
+    scale_color_manual(values = de_sweep_colors, name = "Method") +
+    scale_y_continuous(limits = c(0, 1)) +
+    labs(
+      x = "Batch Effect Strength",
+      y = "DE F1 Score",
+      title = "DE F1 vs Batch Strength",
+      subtitle = "Biological signal fixed at Medium"
+    ) +
+    theme_benchmark() +
+    theme(legend.position = "right")
+}
+
+create_bio_sweep_de <- function(df) {
+  sweep_data <- df %>% filter(batch_strength == "medium")
+  if (nrow(sweep_data) == 0) return(NULL)
+
+  ggplot(sweep_data, aes(x = bio_strength, y = de_f1_native,
+                          color = method_label, group = method_label)) +
+    geom_line(linewidth = 1) +
+    geom_point(size = 3) +
+    scale_color_manual(values = de_sweep_colors, name = "Method") +
+    scale_y_continuous(limits = c(0, 1)) +
+    labs(
+      x = "Biological Signal Strength",
+      y = "DE F1 Score",
+      title = "DE F1 vs Biological Signal",
+      subtitle = "Batch effect fixed at Medium"
+    ) +
+    theme_benchmark() +
+    theme(legend.position = "right")
+}
+
+p_batch_de <- create_batch_sweep_de(de_sweep_data)
+p_bio_de <- create_bio_sweep_de(de_sweep_data)
 
 if (!is.null(p_batch_de) && !is.null(p_bio_de)) {
   p_de_sweep <- p_batch_de + p_bio_de +
     plot_layout(guides = "collect") &
     theme(legend.position = "bottom")
 
-  save_plot(p_de_sweep, "fig10_de_f1_sweep", width = 14, height = 6)
+  save_plot(p_de_sweep, "main/fig10_de_f1_sweep", width = 7, height = 3.5)
 }
 
-# --- DE F1 Heatmap ---
-message("Generating DE F1 heatmap...")
+# --- DE F1 Heatmap (Native) ---
+message("Generating DE F1 heatmap (Native)...")
 
-p_de_heatmap <- create_heatmap_comparison(
+p_de_heatmap_native <- create_heatmap_comparison(
   grid_metrics,
-  "de_f1", "DE F1 Score",
+  "de_f1_native", "DE F1 (Native)",
   methods_to_show = DE_METHODS
 )
 
-if (!is.null(p_de_heatmap)) {
-  save_plot(p_de_heatmap, "fig11_de_f1_heatmap", width = 14, height = 5)
+if (!is.null(p_de_heatmap_native)) {
+  save_plot(p_de_heatmap_native, "fig11a_de_f1_heatmap_native", width = 14, height = 5)
+}
+
+# --- DE F1 Heatmap (DESeq2) ---
+message("Generating DE F1 heatmap (DESeq2)...")
+
+p_de_heatmap_deseq2 <- create_heatmap_comparison(
+  grid_metrics,
+  "de_f1_deseq2", "DE F1 (DESeq2)",
+  methods_to_show = DE_METHODS
+)
+
+if (!is.null(p_de_heatmap_deseq2)) {
+  save_plot(p_de_heatmap_deseq2, "fig11b_de_f1_heatmap_deseq2", width = 14, height = 5)
 }
 
 # --- Batch Correction Sweep ---
@@ -316,23 +399,42 @@ if (!is.null(p_total_heatmap)) {
   save_plot(p_total_heatmap, "fig14_total_score_heatmap", width = 20, height = 5)
 }
 
-# --- Individual method DE F1 heatmaps ---
-message("Generating individual DE F1 heatmaps...")
+# --- Individual method DE F1 heatmaps (Native) ---
+message("Generating individual DE F1 heatmaps (Native)...")
 
-de_heatmaps <- list()
+de_heatmaps_native <- list()
 for (method in DE_METHODS) {
-  p <- create_heatmap_single(grid_metrics, method, "de_f1", "DE F1 Score")
+  p <- create_heatmap_single(grid_metrics, method, "de_f1_native", "DE F1 (Native)")
   if (!is.null(p)) {
-    de_heatmaps[[method]] <- p
+    de_heatmaps_native[[method]] <- p
   }
 }
 
-if (length(de_heatmaps) > 0) {
-  p_combined <- wrap_plots(de_heatmaps, nrow = 1) +
+if (length(de_heatmaps_native) > 0) {
+  p_combined <- wrap_plots(de_heatmaps_native, nrow = 1) +
     plot_layout(guides = "collect") &
     theme(legend.position = "bottom")
 
-  save_plot(p_combined, "fig15_de_f1_heatmap_individual", width = 16, height = 5)
+  save_plot(p_combined, "fig15a_de_f1_heatmap_individual_native", width = 16, height = 5)
+}
+
+# --- Individual method DE F1 heatmaps (DESeq2) ---
+message("Generating individual DE F1 heatmaps (DESeq2)...")
+
+de_heatmaps_deseq2 <- list()
+for (method in DE_METHODS) {
+  p <- create_heatmap_single(grid_metrics, method, "de_f1_deseq2", "DE F1 (DESeq2)")
+  if (!is.null(p)) {
+    de_heatmaps_deseq2[[method]] <- p
+  }
+}
+
+if (length(de_heatmaps_deseq2) > 0) {
+  p_combined <- wrap_plots(de_heatmaps_deseq2, nrow = 1) +
+    plot_layout(guides = "collect") &
+    theme(legend.position = "bottom")
+
+  save_plot(p_combined, "fig15b_de_f1_heatmap_individual_deseq2", width = 16, height = 5)
 }
 
 message("\nGrid sweep figures complete!")
