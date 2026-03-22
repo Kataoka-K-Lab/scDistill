@@ -55,7 +55,7 @@ class RealDataConfig(BenchmarkConfigBase):
         # Default keys for COVID PBMC data
         kwargs.setdefault("batch_key", "study")
         kwargs.setdefault("condition_key", "condition")
-        kwargs.setdefault("celltype_key", "celltype")
+        kwargs.setdefault("celltype_key", "celltype_major")
         kwargs.setdefault("sample_key", "sample")
 
         # Enable per-celltype DE by default for real data

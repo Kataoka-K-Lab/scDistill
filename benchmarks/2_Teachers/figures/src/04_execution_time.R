@@ -60,22 +60,38 @@ time_summary <- time_data %>%
   ) %>%
   arrange(mean_time)
 
+# Determine text color based on bar fill brightness
+text_color_map <- c(
+  "scdistill_harmony"   = "white",
+  "scdistill_combat"    = "black",
+  "scdistill_scanorama" = "white",
+  "scdistill_fastmnn"   = "white",
+  "scdistill_symphony"  = "black",
+  "scdistill_liger"     = "black"
+)
+time_summary <- time_summary %>%
+  mutate(text_color = text_color_map[teacher])
+
 p2 <- ggplot(time_summary, aes(x = mean_time, y = reorder(teacher_label, -mean_time), fill = teacher)) +
   geom_bar(stat = "identity", width = 0.7) +
   geom_errorbarh(aes(xmin = pmax(0, mean_time - sd_time), xmax = mean_time + sd_time),
                  height = 0.3, color = "grey30") +
-  geom_text(aes(label = sprintf("%.1fs", mean_time)), hjust = -0.1, size = 3) +
+  geom_text(aes(label = sprintf("%.1fs", mean_time), color = text_color),
+            x = 0, hjust = -0.1, size = 4.5, fontface = "bold") +
   scale_fill_manual(values = TEACHER_COLORS) +
+  scale_color_identity() +
   labs(
     title = "Average Execution Time Across All Scenarios",
     subtitle = "Mean ± SD (seconds)",
     x = "Execution Time (seconds)",
     y = NULL
   ) +
-  theme_bw(base_size = 11) +
+  theme_bw(base_size = 14) +
   theme(
-    plot.title = element_text(face = "bold", hjust = 0.5, size = 14),
-    plot.subtitle = element_text(hjust = 0.5, size = 11, color = "grey40"),
+    plot.title = element_text(face = "bold", hjust = 0.5, size = 16),
+    plot.subtitle = element_text(hjust = 0.5, size = 13, color = "grey40"),
+    axis.title = element_text(size = 14),
+    axis.text = element_text(size = 12),
     legend.position = "none",
     panel.grid.major.y = element_blank(),
     panel.grid.minor = element_blank()
@@ -83,6 +99,11 @@ p2 <- ggplot(time_summary, aes(x = mean_time, y = reorder(teacher_label, -mean_t
   scale_x_continuous(expand = expansion(mult = c(0, 0.15)))
 
 save_plot(p2, "fig04b_execution_time_summary", width = 10, height = 6)
+ggsave(file.path(FIGURES_DIR, "main", "fig04b_execution_time_summary.pdf"),
+       p2, width = 7, height = 4)
+ggsave(file.path(FIGURES_DIR, "main", "fig04b_execution_time_summary.png"),
+       p2, width = 7, height = 4, dpi = 600)
+message("Saved: main/fig04b_execution_time_summary.pdf/png")
 
 # Boxplot version removed - replaced with bar chart style matching 1_Method_Comparison
 

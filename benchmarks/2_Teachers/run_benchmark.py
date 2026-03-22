@@ -8,6 +8,7 @@ Compares scDistill performance with different teacher methods:
 - fastMNN (requires R)
 - Symphony (requires R)
 - LIGER (requires R)
+- raw (no batch correction baseline)
 
 Usage:
     # Run all teachers on scenario 1
@@ -16,11 +17,17 @@ Usage:
         --output-dir benchmarks/2_Teachers/results/scenario1 \
         --teachers harmony,combat,scanorama
 
-    # Run specific teachers
+    # Run specific teachers including raw baseline
     uv run python benchmarks/2_Teachers/run_benchmark.py \
         --input simulation/results/scenario1/data.h5ad \
         --output-dir benchmarks/2_Teachers/results/scenario1 \
-        --teachers harmony,fastmnn,liger
+        --teachers raw,harmony,combat
+
+    # Run all teachers including R-based ones
+    uv run python benchmarks/2_Teachers/run_benchmark.py \
+        --input simulation/results/scenario1/data.h5ad \
+        --output-dir benchmarks/2_Teachers/results/scenario1 \
+        --teachers raw,harmony,combat,scanorama,fastmnn,symphony,liger
 """
 
 import os
@@ -40,12 +47,50 @@ import logging
 from typing import Optional
 
 import numpy as np
+import pandas as pd
+import scanpy as sc
 from anndata import AnnData
 
 from benchmarks.utils import BenchmarkConfigBase, BenchmarkRunner
 from benchmarks.utils.wrapper_base import BatchCorrectionWrapper
+from benchmarks.utils.methods import RawWrapper  # Use shared RawWrapper
+
+from scdistill.teachers import (
+    HarmonyTeacher,
+    CombatTeacher,
+    FastMNNTeacher,
+    LIGERTeacher,
+    ScanoramaTeacher,
+    SymphonyTeacher,
+)
 
 logger = logging.getLogger("benchmark")
+
+
+# ==============================================================================
+# Teacher Mapping
+# ==============================================================================
+
+TEACHER_MAP = {
+    "harmony": {"class": HarmonyTeacher, "label": "Harmony"},
+    "combat": {"class": CombatTeacher, "label": "ComBat"},
+    "scanorama": {"class": ScanoramaTeacher, "label": "Scanorama"},
+    "fastmnn": {"class": FastMNNTeacher, "label": "FastMNN"},
+    "symphony": {"class": SymphonyTeacher, "label": "Symphony"},
+    "liger": {"class": LIGERTeacher, "label": "LIGER"},
+}
+
+# Python-based teachers (no R required)
+PYTHON_TEACHERS = ["harmony", "combat", "scanorama"]
+
+# R-based teachers
+R_TEACHERS = ["fastmnn", "symphony", "liger"]
+
+# All teachers (excluding raw)
+ALL_TEACHERS = PYTHON_TEACHERS + R_TEACHERS
+
+# All methods including raw baseline
+ALL_METHODS = ["raw"] + ALL_TEACHERS
 
 
 # ==============================================================================
@@ -66,29 +111,17 @@ def create_scdistill_teacher_wrapper(teacher_name: str):
     type
         Wrapper class for scDistill with specified teacher.
     """
-    from scdistill.teachers import TEACHER_REGISTRY, get_teacher_config
-
-    # Map lowercase names to registry keys
-    teacher_key_map = {
-        "harmony": "Harmony",
-        "combat": "ComBat",
-        "scanorama": "Scanorama",
-        "fastmnn": "fastMNN",
-        "symphony": "Symphony",
-        "liger": "LIGER",
-    }
-
-    teacher_key = teacher_key_map.get(teacher_name.lower())
-    if teacher_key is None:
+    teacher_name_lower = teacher_name.lower()
+    if teacher_name_lower not in TEACHER_MAP:
         raise ValueError(f"Unknown teacher: {teacher_name}. "
-                         f"Available: {list(teacher_key_map.keys())}")
+                         f"Available: {list(TEACHER_MAP.keys())}")
 
-    teacher_config = get_teacher_config(teacher_key)
-    if teacher_config is None:
-        raise ValueError(f"Teacher {teacher_key} not found in registry")
+    teacher_info = TEACHER_MAP[teacher_name_lower]
+    teacher_cls = teacher_info["class"]
+    teacher_label = teacher_info["label"]
 
     class scDistillTeacherWrapper(BatchCorrectionWrapper):
-        """scDistill wrapper with {teacher_key} teacher."""
+        """scDistill wrapper with configurable teacher."""
 
         def __init__(
             self,
@@ -100,7 +133,7 @@ def create_scdistill_teacher_wrapper(teacher_name: str):
             **kwargs,
         ):
             super().__init__(
-                method_name=f"scDistill_{teacher_key}",
+                method_name=f"scDistill_{teacher_label}",
                 n_hidden=n_hidden,
                 n_layers=n_layers,
                 n_latent=n_latent,
@@ -112,8 +145,9 @@ def create_scdistill_teacher_wrapper(teacher_name: str):
             self.n_latent = n_latent
             self.n_epochs = n_epochs
             self.pca_method = pca_method
-            self.teacher_name = teacher_key
-            self.teacher_config = teacher_config
+            self.teacher_name = teacher_label
+            self.teacher_cls = teacher_cls
+            self.model = None
 
         def train(
             self,
@@ -127,19 +161,9 @@ def create_scdistill_teacher_wrapper(teacher_name: str):
             from scdistill import Distiller
 
             # Create teacher instance
-            teacher_cls = self.teacher_config["class"]
-            teacher_kwargs = self.teacher_config.get("kwargs", {}).copy()
-
-            # Note: Do NOT pass covariate_key to Harmony
-            # This ensures we use standard harmonypy for fair comparison,
-            # consistent with 1_Method_Comparison benchmark.
-            # Covariate protection (HarmonyWithProtection) is a separate feature
-            # that would require its own benchmark.
-
-            teacher = teacher_cls(**teacher_kwargs)
+            teacher = self.teacher_cls()
 
             logger.info(f"  Creating scDistill with teacher: {self.teacher_name}")
-            logger.info(f"  Teacher config: {teacher_kwargs}")
 
             self.model = Distiller(
                 adata,
@@ -158,16 +182,15 @@ def create_scdistill_teacher_wrapper(teacher_name: str):
                 n_epochs_decoder=self.n_epochs,
                 **kwargs,
             )
-            self.is_trained = True
 
         def correct(self, adata: AnnData, **kwargs) -> AnnData:
             """Get batch-corrected data."""
-            if not self.is_trained:
+            if not self.model.is_trained:
                 raise ValueError("Model not trained. Call train() first.")
 
-            X_corrected = self.model.get_corrected_expression()
-            embedding_student = self.model.get_latent_representation()
-            embedding_teacher = self.model.get_teacher_representation()
+            X_corrected = self.model.corrected_expression()
+            embedding_student = self.model.latent.student
+            embedding_teacher = self.model.latent.teacher
 
             adata_corrected = adata.copy()
             adata_corrected.X = X_corrected
@@ -178,8 +201,6 @@ def create_scdistill_teacher_wrapper(teacher_name: str):
 
         def get_umap(self, adata: AnnData, n_neighbors: int = 15) -> dict:
             """Compute UMAP for both teacher and student embeddings."""
-            import scanpy as sc
-
             result = {}
 
             # Student UMAP
@@ -201,7 +222,7 @@ def create_scdistill_teacher_wrapper(teacher_name: str):
 
         def save(self, path: Path) -> None:
             """Save model."""
-            if not self.is_trained:
+            if not self.model.is_trained:
                 raise ValueError("Model not trained. Cannot save.")
             self.model.save(str(path), overwrite=True)
 
@@ -212,8 +233,18 @@ def create_scdistill_teacher_wrapper(teacher_name: str):
 
             instance = cls(**kwargs)
             instance.model = Distiller.load(str(path), adata=adata)
-            instance.is_trained = True
             return instance
+
+        @property
+        def is_trained(self) -> bool:
+            """Check if model is trained."""
+            return self.model is not None and self.model.is_trained
+
+        @is_trained.setter
+        def is_trained(self, value: bool) -> None:
+            """Setter for compatibility with base class. Value is ignored."""
+            # Value is derived from self.model.is_trained, so ignore the setter
+            pass
 
         @property
         def outputs_embedding(self) -> bool:
@@ -232,32 +263,23 @@ def create_scdistill_teacher_wrapper(teacher_name: str):
             return True
 
     # Set class name and docstring dynamically
-    scDistillTeacherWrapper.__name__ = f"scDistill_{teacher_key}Wrapper"
-    scDistillTeacherWrapper.__doc__ = f"scDistill wrapper with {teacher_key} teacher."
+    scDistillTeacherWrapper.__name__ = f"scDistill_{teacher_label}Wrapper"
+    scDistillTeacherWrapper.__doc__ = f"scDistill wrapper with {teacher_label} teacher."
 
     return scDistillTeacherWrapper
 
 
 # ==============================================================================
-# Available Teachers
+# Wrapper Factory
 # ==============================================================================
 
-# Python-based teachers (no R required)
-PYTHON_TEACHERS = ["harmony", "combat", "scanorama"]
-
-# R-based teachers
-R_TEACHERS = ["fastmnn", "symphony", "liger"]
-
-ALL_TEACHERS = PYTHON_TEACHERS + R_TEACHERS
-
-
-def get_teacher_wrappers(teachers: list[str]) -> dict:
-    """Create wrapper dictionary for specified teachers.
+def get_method_wrappers(methods: list[str]) -> dict:
+    """Create wrapper dictionary for specified methods.
 
     Parameters
     ----------
-    teachers : list[str]
-        List of teacher names.
+    methods : list[str]
+        List of method names (teachers or 'raw').
 
     Returns
     -------
@@ -265,12 +287,18 @@ def get_teacher_wrappers(teachers: list[str]) -> dict:
         Dictionary mapping method names to wrapper classes.
     """
     wrappers = {}
-    for teacher in teachers:
-        teacher_lower = teacher.lower()
-        wrapper_cls = create_scdistill_teacher_wrapper(teacher_lower)
-        # Use lowercase name for consistency with benchmark runner
-        method_name = f"scdistill_{teacher_lower}"
-        wrappers[method_name] = wrapper_cls
+    for method in methods:
+        method_lower = method.lower()
+
+        if method_lower == "raw":
+            wrappers["raw"] = RawWrapper
+        elif method_lower in TEACHER_MAP:
+            wrapper_cls = create_scdistill_teacher_wrapper(method_lower)
+            method_name = f"scdistill_{method_lower}"
+            wrappers[method_name] = wrapper_cls
+        else:
+            raise ValueError(f"Unknown method: {method}. Available: {ALL_METHODS}")
+
     return wrappers
 
 
@@ -294,7 +322,6 @@ class TeacherBenchmarkConfig(BenchmarkConfigBase):
 
 def main():
     import argparse
-    import scanpy as sc
 
     parser = argparse.ArgumentParser(
         description="Teacher Ablation Study for scDistill",
@@ -306,8 +333,8 @@ def main():
     parser.add_argument("--output-dir", type=str, required=True,
                         help="Output directory for results")
     parser.add_argument("--teachers", type=str, default=None,
-                        help=f"Comma-separated list of teachers. "
-                             f"Available: {', '.join(ALL_TEACHERS)}")
+                        help=f"Comma-separated list of methods. "
+                             f"Available: {', '.join(ALL_METHODS)}")
     parser.add_argument("--force-rerun", action="store_true",
                         help="Force retraining all models (ignore cache)")
     parser.add_argument("--pca-method", type=str, default="standard",
@@ -316,27 +343,29 @@ def main():
 
     args = parser.parse_args()
 
-    # Parse teachers
+    # Parse methods
     if args.teachers:
-        teachers = [t.strip().lower() for t in args.teachers.split(",")]
-        # Validate teachers
-        for t in teachers:
-            if t not in ALL_TEACHERS:
-                raise ValueError(f"Unknown teacher: {t}. Available: {ALL_TEACHERS}")
+        methods = [t.strip().lower() for t in args.teachers.split(",")]
+        # Validate methods
+        for m in methods:
+            if m not in ALL_METHODS:
+                raise ValueError(f"Unknown method: {m}. Available: {ALL_METHODS}")
     else:
-        teachers = PYTHON_TEACHERS  # Default to Python-only
+        methods = PYTHON_TEACHERS  # Default to Python-only teachers
 
-    print(f"Teachers to benchmark: {teachers}")
+    print(f"Methods to benchmark: {methods}")
 
     # Create wrappers
-    wrappers = get_teacher_wrappers(teachers)
-    methods = list(wrappers.keys())
+    wrappers = get_method_wrappers(methods)
+
+    # Get actual method names (raw stays as 'raw', teachers become 'scdistill_xxx')
+    method_names = list(wrappers.keys())
 
     # Setup config
     config = TeacherBenchmarkConfig()
     config.results_dir = Path(args.output_dir)
     config.pca_method = args.pca_method
-    config.methods = methods
+    config.methods = method_names
 
     # Load data
     input_path = Path(args.input)
@@ -344,13 +373,13 @@ def main():
     adata = sc.read_h5ad(input_path)
 
     print(f"Data shape: {adata.shape}")
-    print(f"Methods: {methods}")
+    print(f"Methods: {method_names}")
 
     # Run benchmark
     runner = BenchmarkRunner(config, wrappers)
     results = runner.run(
         adata=adata,
-        methods=methods,
+        methods=method_names,
         use_cache=not args.force_rerun,
     )
 

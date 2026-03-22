@@ -434,6 +434,7 @@ class BenchmarkRunner:
             return result
 
         log.info(f"  Running DE evaluation...")
+        adata_corrected = None
         try:
             gt_is_de, gt_lfc = get_ground_truth_de(adata)
             adata_corrected = wrapper_instance.correct(adata_prep)
@@ -461,6 +462,18 @@ class BenchmarkRunner:
 
         except Exception as e:
             log.warning(f"  DE evaluation failed: {e}", exc_info=True)
+
+        # Run per-celltype DE if configured
+        if getattr(self.config, "run_per_celltype_de", False):
+            log.info(f"  Running per-celltype DE (de-only mode)...")
+            try:
+                if adata_corrected is None:
+                    adata_corrected = wrapper_instance.correct(adata_prep)
+                self._run_per_celltype_de(
+                    wrapper_instance, adata_prep, adata_corrected, method_dir
+                )
+            except Exception as e:
+                log.warning(f"  Per-celltype DE failed: {e}", exc_info=True)
 
         # Update metrics file (preserve existing, update DE metrics)
         self._save_method_metrics(result, method_dir)
@@ -1084,62 +1097,63 @@ class BenchmarkRunner:
         adata: AnnData,
         group1: str,
         group2: str,
+        idx: np.ndarray | None = None,
     ) -> pd.DataFrame:
-        """Run scDisInFact native DE using extract_gene_scores().
+        """Run scDisInFact native DE using gene_score + LFC threshold.
 
-        scDisInFact learns disentangled representations where condition-specific
-        factors capture genes that vary with condition. The gene_scores indicate
-        how much each gene contributes to condition differences.
+        DE detection combines two criteria:
+        - gene_score > 95th percentile (condition-associated genes, model property)
+        - |LFC| >= lfc_threshold (actual expression difference, comparison-specific)
+
+        Parameters
+        ----------
+        idx : array of int, optional
+            Cell indices into the full corrected expression matrix.
+            Required when adata is a celltype subset of the full dataset.
         """
         log = self.logger
 
         # Get gene scores from scDisInFact
         gene_scores = wrapper.get_gene_scores()
-
         if gene_scores is None:
-            log.warning("    Gene scores not available, falling back to empty DE")
-            return pd.DataFrame({
-                "gene": adata.var_names.values,
-                "lfc_mean": np.zeros(len(adata.var_names)),
-                "gene_score": np.zeros(len(adata.var_names)),
-                "is_de": np.zeros(len(adata.var_names), dtype=bool),
-            })
+            log.warning("    Gene scores not available")
+            gene_scores = np.zeros(len(adata.var_names))
 
         log.info(f"    Gene scores range: [{gene_scores.min():.4f}, {gene_scores.max():.4f}]")
 
-        # Determine DE threshold using top percentile of gene scores
-        # Higher score = more condition-associated
-        threshold = np.percentile(gene_scores, 95)  # Top 5% as DE
-        is_de = gene_scores > threshold
-
-        n_de = is_de.sum()
-        log.info(f"    DE genes detected: {n_de} (score > {threshold:.4f})")
-
-        # For LFC, we use the gene_scores as a proxy (higher = more different)
-        # Sign cannot be determined from gene_scores alone, so we compute LFC
-        # from corrected expression to get direction
-        # Get corrected expression from scDisInFact's temp files
+        # Compute LFC from corrected expression
         corrected_path = wrapper.temp_dir / "corrected.npy" if wrapper.temp_dir else None
         if corrected_path and corrected_path.exists():
             corrected = np.load(corrected_path)
+
+            # Subset corrected expression if cell indices provided
+            if idx is not None:
+                corrected = corrected[idx]
+
             condition_col = adata.obs[self.config.condition_key].astype(str)
             idx1 = (condition_col == group1).values
             idx2 = (condition_col == group2).values
 
-            # Compute mean expression per group (log1p if needed)
             if corrected.max() > 50:
                 corrected = np.log1p(corrected)
 
             mean1 = corrected[idx1].mean(axis=0)
             mean2 = corrected[idx2].mean(axis=0)
             eps = 1.0
-            lfc = np.log2((mean2 + eps) / (mean1 + eps))
+            lfc = np.log2((mean1 + eps) / (mean2 + eps))
         else:
-            # If no corrected expression, use scores as unsigned LFC proxy
-            lfc = gene_scores
-            log.warning("    Using gene_scores as LFC proxy (no corrected expression)")
+            log.warning("    No corrected expression found, using zeros for LFC")
+            lfc = np.zeros(len(adata.var_names))
 
-        # Use lfc_mean and gene_score for consistency with R scripts
+        # DE detection: gene_score > 95th percentile AND |LFC| >= threshold
+        score_threshold = np.percentile(gene_scores, 95)
+        lfc_threshold = self.config.lfc_threshold
+        is_de = (gene_scores > score_threshold) & (np.abs(lfc) >= lfc_threshold)
+
+        n_de = is_de.sum()
+        log.info(f"    Gene score threshold (95th pct): {score_threshold:.4f}")
+        log.info(f"    DE genes detected: {n_de} (gene_score > {score_threshold:.4f} & |LFC| >= {lfc_threshold})")
+
         result_df = pd.DataFrame({
             "gene": adata.var_names.values,
             "lfc_mean": lfc,
@@ -1244,7 +1258,8 @@ class BenchmarkRunner:
                 elif de_method == "scvi_native":
                     de_df = self._run_scvi_native_de(wrapper, adata_ct, group1, group2)
                 elif de_method == "scdisinfact_native":
-                    de_df = self._run_scdisinfact_native_de(wrapper, adata_ct, group1, group2)
+                    # Pass cell indices for proper subsetting of corrected.npy
+                    de_df = self._run_scdisinfact_native_de(wrapper, adata_ct, group1, group2, idx=cell_idx)
                 elif de_method == "pseudobulk":
                     de_df = self._run_pseudobulk_de(wrapper, adata_ct, adata_corrected_ct, group1, group2)
                 else:

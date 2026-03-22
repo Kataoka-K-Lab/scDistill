@@ -9,9 +9,12 @@ message("Creating LFC scatter plots...")
 # Load DE data with ground truth
 de_data <- load_all_de_with_gt()
 
-# Filter to valid data
+# Filter to DE genes only (gt_is_de == TRUE)
+# Non-DE genes have gt_lfc = 0, which is not informative for LFC correlation
 de_data_filtered <- de_data %>%
-  filter(!is.na(lfc_mean), !is.na(gt_lfc))
+  filter(!is.na(lfc_mean), !is.na(gt_lfc), gt_is_de == TRUE)
+
+message(sprintf("Using %d DE genes for LFC correlation", nrow(de_data_filtered)))
 
 # Calculate correlation per teacher and scenario
 correlations <- de_data_filtered %>%
@@ -19,6 +22,7 @@ correlations <- de_data_filtered %>%
   summarise(
     r = cor(gt_lfc, lfc_mean, use = "complete.obs"),
     rmse = sqrt(mean((lfc_mean - gt_lfc)^2)),
+    n_genes = n(),
     .groups = "drop"
   )
 
@@ -42,7 +46,7 @@ p <- ggplot(de_data_filtered, aes(x = gt_lfc, y = lfc_mean, color = teacher)) +
   scale_y_continuous(limits = axis_lim) +
   labs(
     title = "scDistill LFC Accuracy by Teacher Method",
-    subtitle = "Predicted LFC vs Ground Truth LFC across scenarios",
+    subtitle = "Predicted vs Ground Truth LFC (DE genes only)",
     x = "Ground Truth log2 Fold Change",
     y = "Predicted log2 Fold Change"
   ) +

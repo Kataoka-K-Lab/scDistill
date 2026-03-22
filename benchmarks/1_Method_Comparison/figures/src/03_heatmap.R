@@ -29,7 +29,7 @@ heatmap_data <- metrics %>%
   mutate(
     metric_label = METRIC_LABELS[metric],
     metric_label = factor(metric_label, levels = METRIC_LABELS),
-    method_label = factor(method_label, levels = rev(METHOD_LABELS))
+    method_label = factor(method_label, levels = METHOD_LABELS)
   )
 
 # Create faceted heatmap using ggplot2

@@ -153,7 +153,13 @@ def prepare_adata(
 
     method_lower = method.lower()
 
-    if method_lower in RAW_COUNTS_METHODS:
+    # Check if method matches (exact match or starts with any raw counts method)
+    uses_raw_counts = (
+        method_lower in RAW_COUNTS_METHODS or
+        any(method_lower.startswith(m + "_") for m in RAW_COUNTS_METHODS)
+    )
+
+    if uses_raw_counts:
         # Return raw counts - method will normalize internally
         adata_prep = AnnData(
             X=X_counts.copy() if hasattr(X_counts, "copy") else X_counts,
