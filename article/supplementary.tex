@@ -31,7 +31,7 @@
 \maketitle
 
 \noindent
-This document contains Supplementary Figures~S1--S9 and Supplementary
+This document contains Supplementary Figures~S1--S8 and Supplementary
 Tables~S1--S8. Large machine-readable tables (Supplementary Tables~S1--S3 and S5--S8)
 are provided as separate spreadsheet files; their contents are described by the
 captions below. Supplementary Table~S4 is reproduced in full here.
@@ -198,19 +198,6 @@ captions below. Supplementary Table~S4 is reproduced in full here.
     \label{sfig:aging}
 \end{figure}
 
-% ---- Supp Fig 9: NB vs MSE ----
-\begin{figure}[ht]
-    \centering
-    \includegraphics[width=0.8\textwidth]{figS9_nb_vs_mse.pdf}
-    \caption{\textbf{MSE versus Negative Binomial reconstruction loss.}
-    Threshold-free AUROC (top), best Covariate DE F1 (middle) and training runtime
-    (bottom) for scDistill with MSE versus NB reconstruction loss across the six
-    simulation scenarios. Ground truth is the scDesign3 DE-gene labels (400 DE of 2{,}000
-    genes in S1/S6; 600 in S2--S5). The two losses are comparable on average; NB substantially improves DE
-    recovery under strong batch--biology confounding (scenario S5), at a modest incremental
-    runtime cost (the NB loss adds roughly 20--110~s per scenario over MSE at this scale).}
-    \label{sfig:nbmse}
-\end{figure}
 
 \clearpage
 % ============================================================
@@ -272,7 +259,7 @@ scDistill (encoder) & hidden layers / units & 2 / 128 \\
 scDistill (training)& optimizer / learning rate & Adam / $10^{-3}$ \\
                     & mini-batch size       & 512 \\
                     & early-stopping patience / max epochs & 10 / 200 \\
-                    & reconstruction loss   & MSE (default), NB (optional) \\
+                    & reconstruction loss   & Negative Binomial \\
                     & default teacher       & Harmony (adaptive $\theta$) \\
 \midrule
 PCA bottleneck      & components            & 50 \\

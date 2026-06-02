@@ -93,7 +93,7 @@ At inference time, batch-corrected expression for a new cell is obtained by:
     \hat{\mathbf{X}}_\text{corrected} = g_\psi\!\left(f_\phi(\tilde{\mathbf{X}}), \mathbf{e}_\text{ref}\right)
 \end{equation}
 where $\mathbf{e}_\text{ref}$ is the embedding of a reference batch.
-In the default MSE mode, the output is in $\ln(\text{CP10K} + 1)$ scale; in NB mode, the output is in count space.
+The decoder output is in count space (expected counts $\mu_{ig}$), which is converted to $\log_2(\text{CPM}+1)$ for downstream pseudobulk DE.
 Both are suitable for downstream differential expression analysis.
 
 \subsection*{Default hyperparameters}

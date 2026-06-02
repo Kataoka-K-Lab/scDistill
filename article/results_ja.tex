@@ -9,7 +9,7 @@ Phase~1では、生のカウントが正規化されPCA空間に射影され、�
 % In Phase~2a, a neural network encoder is trained via knowledge distillation to reproduce $\mathbf{Z}^*$ directly from gene expression, learning a batch-free mapping without requiring explicit batch labels at inference.
 Phase~2aでは、ニューラルネットワークエンコーダが知識蒸留を介して遺伝子発現から直接$\mathbf{Z}^*$を再現するよう訓練され、推論時に明示的なバッチラベルを必要としないバッチフリーの写像を学習する。
 % In Phase~2b, with the encoder frozen, a conditional decoder with learned batch embeddings is trained to reconstruct expression, with support for mean squared error (MSE) or Negative Binomial (NB) likelihood.
-Phase~2bでは、エンコーダを凍結した状態で、学習されたバッチ埋め込みを持つ条件付きデコーダが、平均二乗誤差（MSE）またはNegative Binomial（NB）尤度をサポートして発現を再構成するよう訓練される。
+Phase~2bでは、エンコーダを凍結した状態で、学習されたバッチ埋め込みを持つ条件付きデコーダが、Negative Binomial（NB）尤度の下で発現を再構成するよう訓練される。
 % This separation ensures that the encoder's batch-free latent space is never compromised by reconstruction pressure, while the decoder can model batch-specific technical variation through its conditioning mechanism.
 この分離により、エンコーダのバッチフリー潜在空間が再構成の圧力によって決して損なわれないことが保証され、一方でデコーダはその条件付けメカニズムを通じてバッチ固有の技術的変動をモデル化できる。
 
