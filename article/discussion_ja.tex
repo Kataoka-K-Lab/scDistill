@@ -32,7 +32,7 @@ scDistillの教師はこのバッチ駆動の変動を除去して偽陽性を�
 % In the COVID-19 case study, scVI produced false positive rates near 50\% and failed to recover the majority of known immune response genes (Fig.~\ref{fig:covid}a,d and Supplementary Fig.~6).
 COVID-19ケーススタディでは、scVIは50\%近い偽陽性率を生じ、既知の免疫応答遺伝子の大部分を回復できなかった（Fig.~\ref{fig:covid}a,dおよびSupplementary Fig.~6）。
 % scDistill reduced the false positive rate to 11.1\% while achieving 93\% recall of validated DE genes, including 100\% recall in CD4$^+$ and CD8$^+$ T cells (Fig.~\ref{fig:covid}d).
-scDistillは偽陽性率を11.1\%に低減しつつ、CD4$^+$およびCD8$^+$ T細胞での100\%の再現率を含む、検証済みDE遺伝子の93\%の再現率を達成した（Fig.~\ref{fig:covid}d）。
+scDistillは偽陽性率を3.5\%に低減しつつ、CD4$^+$およびCD8$^+$ T細胞での94\%の再現率を含む、検証済みDE遺伝子の92\%の再現率を達成した（Fig.~\ref{fig:covid}d）。
 % In the endothelial aging atlas, both scVI and scANVI completely erased the subtle aging signal (0\% recovery of validated markers, and the lowest top-$K$ ranking of markers even before any significance threshold), whereas scDistill recovered 57\% of $\geq 2$-study markers and 66\% of high-confidence $\geq 3$-study markers---recovering more markers than uncorrected data in both cases, albeit at lower precision than Raw's sparser call set---and detected aging-associated pathways including immunosenescence, mitochondrial dysfunction and impaired proteostasis.
 内皮老化アトラスでは、scVIとscANVIの両者が微妙な老化シグナルを完全に消去し（検証済みマーカーの0\%回復であり、いかなる有意性閾値の適用前でもマーカーのtop-$K$ランキングが最低であった）、一方でscDistillは$\geq 2$研究マーカーの57\%および高信頼度の$\geq 3$研究マーカーの66\%を回復し---両ケースとも未補正データより多くのマーカーを回復したが、Rawのより疎なコールセットよりは精度が低かった---免疫老化、ミトコンドリア機能障害、プロテオスタシスの障害を含む老化関連パスウェイを検出した。
 % These results reveal a critical gap in existing evaluation practices: strong performance on integration benchmarks (Supplementary Fig.~2) does not guarantee reliable downstream DE analysis.

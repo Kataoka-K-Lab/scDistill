@@ -12,7 +12,7 @@ BASE_SIZE <- 16
 
 # Use the SAME canonical null-DEG source as main Fig 4a (null_deg_unified.csv),
 # so per-cell-type FP rates here and the all-cell-type averages in the main text
-# (Raw 39.5%, scVI 48.6%, scANVI 49.0%, scDistill 11.1%, scDisInFact 0.5%) agree.
+# (Raw 39.5%, scVI 48.5%, scANVI 49.0%, scDistill 3.5%, scDisInFact 0.5%) agree.
 fp_path <- file.path(RESULTS_DIR, "null_deg_unified", "null_deg_unified.csv")
 if (!file.exists(fp_path)) stop("Not found: ", fp_path)
 

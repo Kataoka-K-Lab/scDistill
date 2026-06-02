@@ -20,7 +20,9 @@ method_order <- c("Raw", "scDistill", "scVI", "scANVI", "scDisInFact")
 detection <- read_csv(file.path(DETECTION_DIR, "detection_summary.csv"),
                       show_col_types = FALSE)
 
-fp_path <- file.path(RESULTS_DIR, "null_deg_5methods", "null_deg_by_celltype.csv")
+# Use the SAME canonical null-DEG source as the main Fig 4a / S03 panel
+# (null_deg_unified.csv) so per-celltype FP values are consistent across panels.
+fp_path <- file.path(RESULTS_DIR, "null_deg_unified", "null_deg_unified.csv")
 fp_ct <- read_csv(fp_path, show_col_types = FALSE) %>%
   mutate(method_id = case_when(
     method == "Raw" ~ "raw",

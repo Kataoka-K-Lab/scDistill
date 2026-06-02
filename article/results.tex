@@ -55,7 +55,7 @@ Based on its combination of speed, broad applicability, and consistently strong 
 
 To validate scDistill in a real-world disease context, we analyzed PBMC scRNA-seq data from two independent COVID-19 studies \citep{stephenson2021single, wilk2020single}, integrating data across studies and performing DE analysis between COVID-19 patients and healthy controls (per-cell-type DE results in Supplementary Table~6).
 
-To quantify reproducibility, we measured the false positive rate (FPR) in a null comparison of healthy donors across the two studies (Methods). Averaged over the three cell types with balanced healthy-donor representation across both studies (B, CD4$^+$ T and CD8$^+$ T cells; $n=3$; per-cell-type values in Supplementary Fig.~6c), scDistill's null-comparison FPR was 11.1\%, lower than scVI (48.6\%), scANVI (49.0\%) and uncorrected raw data (39.5\%) (Fig.~\ref{fig:covid}a). Monocyte and NK cells were excluded from this average owing to unbalanced healthy-donor representation between the two studies; the recall analysis below instead uses all five cell types.
+To quantify reproducibility, we measured the false positive rate (FPR) in a null comparison of healthy donors across the two studies (Methods). Averaged over the three cell types with balanced healthy-donor representation across both studies (B, CD4$^+$ T and CD8$^+$ T cells; $n=3$; per-cell-type values in Supplementary Fig.~6c), scDistill's null-comparison FPR was 3.5\%, far lower than scVI (48.5\%), scANVI (49.0\%) and uncorrected raw data (39.5\%) (Fig.~\ref{fig:covid}a). Monocyte and NK cells were excluded from this average owing to unbalanced healthy-donor representation between the two studies; the recall analysis below instead uses all five cell types.
 scDisInFact achieved the lowest FPR (0.5\%), but at the cost of extremely low sensitivity, as detailed below.
 The near-50\% false positive rates for scVI and scANVI indicate that approximately half of their detected DE genes cannot be reproduced across independent studies, underscoring the severity of over-correction artifacts in these methods.
 
@@ -68,7 +68,7 @@ The upper panels show cell-type coloring, revealing clear separation of immune c
 The lower panels show study-of-origin coloring, demonstrating that batch effects visible in Raw data were effectively removed by all correction methods.
 
 We evaluated the recall of known DE genes for each major immune cell type (Fig.~\ref{fig:covid}d; threshold-free top-$K$ recovery in Supplementary Fig.~6d).
-scDistill achieved a mean recall of 93\% across the five cell types, with 100\% recall in CD8$^+$ T cells and CD4$^+$ T cells, and high recall in Monocytes (82\%), B cells (95\%), and NK cells (89\%).
+scDistill achieved a mean recall of 92\% across the five cell types, with 94\% recall in CD8$^+$ T cells and CD4$^+$ T cells, and high recall in B cells (95\%), NK cells (94\%), and Monocytes (82\%).
 This substantially exceeded Raw data (80\%), scVI (23\%), scANVI (16\%), and scDisInFact (58\%).
 The near-complete failure of scVI and scANVI to recover known DE genes, particularly in B cells (0\% for both methods) and NK cells (0\% for both), highlights the practical consequences of over-correction for biological discovery.
 
@@ -161,7 +161,7 @@ Having erased the underlying DE signal, scVI and scANVI did not recover these pr
     \textbf{a,}~False positive rate (FPR) of DE genes for each method, defined as the fraction of DE calls in a null healthy-vs-healthy comparison between the two studies (not COVID-vs-healthy sensitivity); bars are the mean across three balanced cell types (B, CD4$^+$ T, CD8$^+$ T) and error bars denote standard error ($n=3$). Per-cell-type values are in Supplementary Fig.~6c.
     \textbf{b,}~GO pathway enrichment analysis for a representative set of COVID-19-associated immune pathways (dot size: gene count; colour: $-\log_{10}$(FDR), capped at 15; over-representation analysis, FDR $< 0.05$); complementary Hallmark gene-set enrichment (GSEA) across all cell types is in Supplementary Fig.~7.
     \textbf{c,}~UMAP visualizations colored by cell type (top) and study of origin (bottom).
-    \textbf{d,}~Recall of known COVID-19 response genes per cell type (colour intensity: recall percentage; fractions: detected/total known DE genes). The headline 93\% is the mean recall across the five cell types.}
+    \textbf{d,}~Recall of known COVID-19 response genes per cell type (colour intensity: recall percentage; fractions: detected/total known DE genes). The headline 92\% is the mean recall across the five cell types.}
     \label{fig:covid}
 \end{figure}
 

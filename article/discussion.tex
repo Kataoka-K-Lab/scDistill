@@ -17,7 +17,7 @@ We propose that the combination of batch removal (reducing false positives) and 
 
 The practical implications are substantial.
 In the COVID-19 case study, scVI produced false positive rates near 50\% and failed to recover the majority of known immune response genes (Fig.~\ref{fig:covid}a,d and Supplementary Fig.~6).
-scDistill reduced the false positive rate to 11.1\% while achieving 93\% recall of validated DE genes, including 100\% recall in CD4$^+$ and CD8$^+$ T cells (Fig.~\ref{fig:covid}d).
+scDistill reduced the false positive rate to 3.5\% while achieving 92\% recall of validated DE genes, including 94\% recall in CD4$^+$ and CD8$^+$ T cells (Fig.~\ref{fig:covid}d).
 In the endothelial aging atlas, both scVI and scANVI completely erased the subtle aging signal (0\% recovery of validated markers, and the lowest top-$K$ ranking of markers even before any significance threshold), whereas scDistill recovered 57\% of $\geq 2$-study markers and 66\% of high-confidence $\geq 3$-study markers---recovering more markers than uncorrected data in both cases, albeit at lower precision than Raw's sparser call set---and detected aging-associated pathways including immunosenescence, mitochondrial dysfunction and impaired proteostasis.
 These results reveal a critical gap in existing evaluation practices: strong performance on integration benchmarks (Supplementary Fig.~2) does not guarantee reliable downstream DE analysis.
 Existing deep generative models compromise condition-associated variation in opposite but equally problematic ways: scVI and scANVI over-correct and erase biological signal, whereas scDisInFact, which partitions variation into separate latent factors, behaves in opposite directions across datasets---under-calling in the COVID-19 null comparison (false-positive rate 0.5\%) yet over-calling in the aging atlas (1{,}615 genes at 6.6\% precision)---consistent with a fixed detection threshold that does not adapt to dataset signal strength.
@@ -25,7 +25,7 @@ Both failure modes arise from jointly optimizing batch removal and expression re
 Across these benchmarks, scDistill improves condition-associated DE detection over uncorrected data, and consistently outperforms the over-correcting scVI and scANVI, which fall to or below the uncorrected baseline.
 It raises DE F1 above uncorrected data in five of six simulation scenarios (failing only under the deliberately extreme batch--biology confounding of scenario S5; Fig.~\ref{fig:simulation}a), using a ground-truth-selected $|\text{LFC}|$ threshold applied identically to every method, so the simulation F1 is a best-case operating point corroborated by the threshold-free top-$K$ and signal-to-noise analyses.
 The specificity trade-off, however, differs by benchmark.
-In the COVID-19 study scDistill improves both axes simultaneously---increasing recall (93\% versus 80\%) while lowering the false-positive rate (Fig.~\ref{fig:covid}a,d).
+In the COVID-19 study scDistill improves both axes simultaneously---increasing recall (92\% versus 80\%) while lowering the false-positive rate (Fig.~\ref{fig:covid}a,d).
 In the aging atlas it instead trades precision for sensitivity relative to uncorrected data, recovering far more validated markers (83 versus 51 of 145) at lower precision (18\% versus Raw's sparser, higher-precision 47\% call set; Fig.~\ref{fig:aging}c); its precision nonetheless remains about 2.7-fold higher than scDisInFact, the only competitor that likewise exceeds uncorrected recall.
 
 The modular teacher--student architecture provides practical advantages.
