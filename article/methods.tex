@@ -4,7 +4,7 @@
 
 scDistill is a two-phase knowledge distillation framework for single-cell RNA-seq batch correction (Fig.~\ref{fig:overview}a).
 In Phase~1, an established batch correction method (the ``teacher'') produces batch-corrected embeddings in PCA space.
-In Phase~2, a neural network encoder--decoder pair is trained to reproduce these embeddings from gene expression and reconstruct expression via a reconstruction loss (MSE on log-normalized data by default; Negative Binomial likelihood on raw counts as an alternative).
+In Phase~2, a neural network encoder--decoder pair is trained to reproduce these embeddings from gene expression and reconstruct raw counts under a Negative Binomial likelihood.
 The key design principles are: (i)~distillation from proven batch correction methods rather than learning batch removal end-to-end, (ii)~PCA as an information bottleneck that filters technical noise, and (iii)~separation of batch removal (encoder) and expression reconstruction (decoder) objectives.
 
 \subsection*{Data preprocessing}
@@ -58,7 +58,7 @@ Since $\mathbf{Z}^*$ is batch-invariant by construction, the trained encoder lea
 \subsection*{Phase~2b: Decoder training (reconstruction)}
 
 With the encoder frozen, a conditional decoder is trained to reconstruct gene expression from the batch-corrected latent space.
-Two reconstruction modes are supported: MSE loss on log-normalized expression (default, used in all experiments reported here) and Negative Binomial (NB) loss on raw counts. Both modes yield comparable DE detection in the simulation benchmark (Supplementary Fig.~9): MSE is marginally better on the easier scenarios while NB recovers more DE signal under strong batch--biology confounding, which justifies offering both options.
+The decoder reconstructs raw counts under a Negative Binomial (NB) likelihood, which models scRNA-seq count data with gene-wise overdispersion.
 The decoder takes the encoder output $\hat{\mathbf{z}}$ concatenated with a learned batch embedding:
 \begin{equation}
     \mathbf{z}_\text{cond} = [\hat{\mathbf{z}} \; ; \; \mathbf{e}_b] \quad \text{where} \quad \mathbf{e}_b = \text{Embedding}(b) \in \mathbb{R}^{d_e}
@@ -72,7 +72,7 @@ The expected counts are then:
 \begin{equation}
     \mu_{ig} = l_i \cdot \rho_{ig}
 \end{equation}
-In NB mode, the observed counts are modeled using a Negative Binomial distribution with gene-wise dispersion:
+The observed counts are modeled using a Negative Binomial distribution with gene-wise dispersion:
 \begin{equation}
     X_{ig} \sim \text{NB}(\mu_{ig}, \theta_g)
 \end{equation}
@@ -110,7 +110,7 @@ For each sample $s$ in group $k$ and gene $g$, the pseudobulk expression is:
     Y_{sg} = \sum_{i \in s} \hat{X}_{\text{corrected},ig}
 \end{equation}
 Samples with fewer than 5 cells are excluded.
-Statistical testing is performed using the Wilcoxon rank-sum test (default) or DESeq2 \citep{love2014moderated}, yielding $\log_2$ fold changes (LFC), $p$-values, and Benjamini--Hochberg adjusted $p$-values (FDR).
+Statistical testing is performed at the sample level with DESeq2 \citep{love2014moderated}, yielding $\log_2$ fold changes (LFC), $p$-values, and Benjamini--Hochberg adjusted $p$-values (FDR).
 
 \subsection*{Evaluation metrics}
 
@@ -160,7 +160,7 @@ Because the aging marker set is derived from the same twelve datasets on which t
 
 \subsection*{Statistics and reproducibility}
 
-All neural-network training and stochastic data simulation used fixed random seeds to ensure reproducibility; the full software environment is summarized in Supplementary Table~4, and the random seeds are set in the benchmark reproduction scripts in the repository. Differential expression used a two-sided Wilcoxon rank-sum test (or DESeq2) with Benjamini--Hochberg FDR control at $0.05$. GO over-representation analysis used FDR $< 0.05$; GSEA significance used FDR $< 0.25$, the Broad Institute GSEA default for hypothesis generation, applied identically to the COVID-19 (Supplementary Fig.~7) and aging (Fig.~5d) GSEA analyses. No statistical method was used to predetermine sample size, and no data were excluded other than the per-sample minimum-cell threshold ($\geq 5$ cells) for pseudobulk aggregation. Simulation scenarios were generated once per configuration with a fixed seed; reported metrics are single-run values per scenario unless otherwise stated. Randomization and blinding are not applicable to these computational benchmarks, as all methods were applied to identical fixed inputs and evaluated by automated, deterministic metrics; because metrics are computed once per scenario rather than across independent simulation replicates, the reported single-run values should be interpreted as point estimates without replicate-based variability.
+All neural-network training and stochastic data simulation used fixed random seeds to ensure reproducibility; the full software environment is summarized in Supplementary Table~4, and the random seeds are set in the benchmark reproduction scripts in the repository. Differential expression used sample-level pseudobulk DESeq2 with Benjamini--Hochberg FDR control at $0.05$. GO over-representation analysis used FDR $< 0.05$; GSEA significance used FDR $< 0.25$, the Broad Institute GSEA default for hypothesis generation, applied identically to the COVID-19 (Supplementary Fig.~7) and aging (Fig.~5d) GSEA analyses. No statistical method was used to predetermine sample size, and no data were excluded other than the per-sample minimum-cell threshold ($\geq 5$ cells) for pseudobulk aggregation. Simulation scenarios were generated once per configuration with a fixed seed; reported metrics are single-run values per scenario unless otherwise stated. Randomization and blinding are not applicable to these computational benchmarks, as all methods were applied to identical fixed inputs and evaluated by automated, deterministic metrics; because metrics are computed once per scenario rather than across independent simulation replicates, the reported single-run values should be interpreted as point estimates without replicate-based variability.
 
 \subsection*{Software availability}
 
