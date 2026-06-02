@@ -32,6 +32,10 @@ from benchmarks.utils.runner import run_benchmark_cli
 # 4 target methods for real data comparison
 WRAPPERS = {
     "scdistill": scDistillWrapper,
+    # Canonical scDistill variant used by the COVID figures/DE: Pearson-residuals
+    # PCA teacher input. Run with --pca-method pearson_residuals so it writes to
+    # results/.../scdistill_pearson/.
+    "scdistill_pearson": scDistillWrapper,
     "scvi": scVIWrapper,
     "scanvi": scANVIWrapper,
     "scdisinfact": scDisInFactWrapper,
