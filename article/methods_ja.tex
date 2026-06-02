@@ -6,8 +6,8 @@
 scDistillはシングルセルRNA-seqバッチ補正のための二相知識蒸留フレームワークである（Fig.~\ref{fig:overview}a）。
 % In Phase~1, an established batch correction method (the ``teacher'') produces batch-corrected embeddings in PCA space.
 Phase~1では、確立されたバッチ補正手法（「教師」）がPCA空間でバッチ補正済み埋め込みを生成する。
-% In Phase~2, a neural network encoder--decoder pair is trained to reproduce these embeddings from gene expression and reconstruct expression via a reconstruction loss (MSE on log-normalized data by default; Negative Binomial likelihood on raw counts as an alternative).
-Phase~2では、ニューラルネットワークのエンコーダ--デコーダペアが、遺伝子発現からこれらの埋め込みを再現し、再構成損失（デフォルトではlog正規化データに対するMSE；代替として生カウントに対するNegative Binomial尤度）を介して発現を再構成するよう訓練される。
+% In Phase~2, a neural network encoder--decoder pair is trained to reproduce these embeddings from gene expression and reconstruct raw counts under a Negative Binomial likelihood.
+Phase~2では、ニューラルネットワークのエンコーダ--デコーダペアが、遺伝子発現からこれらの埋め込みを再現し、生カウントをNegative Binomial尤度の下で再構成するよう訓練される。
 % The key design principles are: (i)~distillation from proven batch correction methods rather than learning batch removal end-to-end, (ii)~PCA as an information bottleneck that filters technical noise, and (iii)~separation of batch removal (encoder) and expression reconstruction (decoder) objectives.
 主要な設計原則は以下である：(i)~エンドツーエンドでバッチ除去を学習するのではなく、実績のあるバッチ補正手法からの蒸留、(ii)~技術的ノイズをフィルタリングする情報ボトルネックとしてのPCA、および(iii)~バッチ除去（エンコーダ）と発現再構成（デコーダ）の目的の分離。
 
@@ -83,8 +83,8 @@ $\mathbf{Z}^*$は構成上バッチ不変であるため、訓練されたエン
 
 % With the encoder frozen, a conditional decoder is trained to reconstruct gene expression from the batch-corrected latent space.
 エンコーダを凍結した状態で、条件付きデコーダがバッチ補正済み潜在空間から遺伝子発現を再構成するよう訓練される。
-% Two reconstruction modes are supported: MSE loss on log-normalized expression (default, used in all experiments reported here) and Negative Binomial (NB) loss on raw counts. Both modes yield comparable DE detection in the simulation benchmark (Supplementary Fig.~9): MSE is marginally better on the easier scenarios while NB recovers more DE signal under strong batch--biology confounding, which justifies offering both options.
-2つの再構成モードがサポートされている：log正規化発現に対するMSE損失（デフォルト、本論文で報告するすべての実験で使用）および生カウントに対するNegative Binomial（NB）損失。両モードはシミュレーションベンチマークにおいて同等のDE検出をもたらす（Supplementary Fig.~9）：MSEはより容易なシナリオでわずかに優れる一方、NBは強いバッチ--生物学交絡下でより多くのDEシグナルを回復するため、両方の選択肢を提供することが正当化される。
+% The decoder reconstructs raw counts under a Negative Binomial (NB) likelihood, which models scRNA-seq count data with gene-wise overdispersion.
+デコーダは生カウントをNegative Binomial（NB）尤度の下で再構成する。NBは遺伝子ごとの過分散を伴うscRNA-seqカウントデータをモデル化する。
 % The decoder takes the encoder output $\hat{\mathbf{z}}$ concatenated with a learned batch embedding:
 デコーダはエンコーダ出力$\hat{\mathbf{z}}$と学習されたバッチ埋め込みの結合を入力とする：
 \begin{equation}
@@ -102,8 +102,8 @@ $\mathbf{Z}^*$は構成上バッチ不変であるため、訓練されたエン
 \begin{equation}
     \mu_{ig} = l_i \cdot \rho_{ig}
 \end{equation}
-% In NB mode, the observed counts are modeled using a Negative Binomial distribution with gene-wise dispersion:
-NBモードでは、観測カウントを遺伝子ごとの分散パラメータを持つNegative Binomial分布でモデル化する：
+% The observed counts are modeled using a Negative Binomial distribution with gene-wise dispersion:
+観測カウントは、遺伝子ごとの分散パラメータを持つNegative Binomial分布でモデル化される：
 \begin{equation}
     X_{ig} \sim \text{NB}(\mu_{ig}, \theta_g)
 \end{equation}
@@ -131,8 +131,8 @@ NBモードでは、観測カウントを遺伝子ごとの分散パラメータ
 \end{equation}
 % where $\mathbf{e}_\text{ref}$ is the embedding of a reference batch.
 ここで$\mathbf{e}_\text{ref}$は参照バッチの埋め込みである。
-% In the default MSE mode, the output is in $\ln(\text{CP10K} + 1)$ scale; in NB mode, the output is in count space.
-デフォルトのMSEモードでは、出力は$\ln(\text{CP10K} + 1)$スケールである；NBモードでは、出力はカウント空間である。
+% The decoder output is in count space (expected counts $\mu_{ig}$), which is converted to $\log_2(\text{CPM}+1)$ for downstream pseudobulk DE.
+デコーダ出力はカウント空間（期待カウント$\mu_{ig}$）であり、下流のpseudobulk DEのために$\log_2(\text{CPM}+1)$へ変換される。
 % Both are suitable for downstream differential expression analysis.
 いずれも下流の差次的発現解析に適している。
 
@@ -153,8 +153,8 @@ NBモードでは、観測カウントを遺伝子ごとの分散パラメータ
 \end{equation}
 % Samples with fewer than 5 cells are excluded.
 5細胞未満のサンプルは除外される。
-% Statistical testing is performed using the Wilcoxon rank-sum test (default) or DESeq2 \citep{love2014moderated}, yielding $\log_2$ fold changes (LFC), $p$-values, and Benjamini--Hochberg adjusted $p$-values (FDR).
-統計検定はWilcoxon順位和検定（デフォルト）またはDESeq2 \citep{love2014moderated}を用いて実施され、$\log_2$フォールドチェンジ（LFC）、$p$値、およびBenjamini--Hochberg補正$p$値（FDR）が算出される。
+% Statistical testing is performed at the sample level with DESeq2 \citep{love2014moderated}, yielding $\log_2$ fold changes (LFC), $p$-values, and Benjamini--Hochberg adjusted $p$-values (FDR).
+統計検定はサンプルレベルのpseudobulk DESeq2 \citep{love2014moderated}を用いて実施され、$\log_2$フォールドチェンジ（LFC）、$p$値、およびBenjamini--Hochberg補正$p$値（FDR）が算出される。
 
 \subsection*{Evaluation metrics}
 
@@ -229,7 +229,7 @@ COVID-19研究と同じ5つの手法を比較した（Raw、scDistill、scVI、s
 \subsection*{Statistics and reproducibility}
 
 % All neural-network training and stochastic data simulation used fixed random seeds to ensure reproducibility; seeds and the full software environment are recorded in the benchmark reproduction scripts and summarized in Supplementary Table~2. Differential expression used a two-sided Wilcoxon rank-sum test (or DESeq2) with Benjamini--Hochberg FDR control at $0.05$. GO over-representation analysis used FDR $< 0.05$; GSEA significance used FDR $< 0.25$. No statistical method was used to predetermine sample size, and no data were excluded other than the per-sample minimum-cell threshold ($\geq 5$ cells) for pseudobulk aggregation. Simulation scenarios were generated once per configuration with a fixed seed; reported metrics are single-run values per scenario unless otherwise stated.
-再現性を確保するため、すべてのニューラルネットワークの訓練と確率的データシミュレーションは固定された乱数シードを使用した；シードと完全なソフトウェア環境はベンチマーク再現スクリプトに記録され、Supplementary Table~2にまとめられている。差次的発現解析は、$0.05$でのBenjamini--Hochberg FDR制御を伴う両側Wilcoxon順位和検定（またはDESeq2）を用いた。GO過剰提示解析はFDR $< 0.05$を用いた；GSEAの有意性はFDR $< 0.25$を用いた。サンプルサイズを事前に決定する統計的手法は使用されておらず、pseudobulk集約のためのサンプルごとの最小細胞数閾値（$\geq 5$細胞）以外にデータは除外されなかった。シミュレーションシナリオは構成ごとに固定シードで一度生成された；報告するメトリクスは、特に記載のない限りシナリオごとの単一実行値である。
+再現性を確保するため、すべてのニューラルネットワークの訓練と確率的データシミュレーションは固定された乱数シードを使用した；シードと完全なソフトウェア環境はベンチマーク再現スクリプトに記録され、Supplementary Table~2にまとめられている。差次的発現解析は、$0.05$でのBenjamini--Hochberg FDR制御を伴うサンプルレベルのpseudobulk DESeq2を用いた。GO過剰提示解析はFDR $< 0.05$を用いた；GSEAの有意性はFDR $< 0.25$を用いた。サンプルサイズを事前に決定する統計的手法は使用されておらず、pseudobulk集約のためのサンプルごとの最小細胞数閾値（$\geq 5$細胞）以外にデータは除外されなかった。シミュレーションシナリオは構成ごとに固定シードで一度生成された；報告するメトリクスは、特に記載のない限りシナリオごとの単一実行値である。
 
 \subsection*{Software availability}
 
