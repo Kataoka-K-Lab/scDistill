@@ -1,0 +1,14 @@
+GEO_accession,endothelial_cells,n_samples_young,n_samples_old,young_age_months,old_age_months,tissue,strain,sex,platform,assay
+GSE115600,5,1,0,2.0,,SVZ,C57BL/6J,Male,10x 3' v3,scRNA-seq
+GSE129788,2628,8,8,2.5,21.5,Whole,C57BL/6J,Male,10x 3' v2,scRNA-seq
+GSE133283,10275,3,2,2.0,18.0,Cortex,C57BL/6J,Female,10x 3' v2,scRNA-seq
+GSE143758,1147,5,15,"1.5,2.0,4.0,4.7","7.0,8.1,10.0,13.0,13.3,14.0,19.6",Cortex;Hippocampus,C57BL/6J,Male,10x 3' v2,snRNA-seq
+GSE147693,21709,3,6,2.5,19.0,BBB,C57BL/6J,Male,10x 3' v2,snRNA-seq
+GSE161340,926,4,4,4.0,24.0,Hippocampus,C57BL/6J,Female,10x 3' v2,scRNA-seq;snRNA-seq
+GSE168704,1881,5,9,4.0,20.0,Choroid plexus,C57BL/6J,Mixed,10x 3' v2,snRNA-seq
+GSE169606,2380,2,1,"1.0,6.0",20.0,Whole,C57BL/6J,Unknown,10x 3' v3,scRNA-seq
+GSE188646,123,3,3,3.0,21.5,Hypothalamus,C57BL/6J,Female,10x 3' v2,snRNA-seq
+GSE207848,602,4,4,0.9,21.0,Cerebral cortex,C57BL/6J,Female,10x 3' v3,snRNA-seq
+GSE222510,2446,8,8,2.5,21.5,Whole,C57BL/6J,Male,10x 3' v2,scRNA-seq
+GSE227515,113,3,3,5.0,24.0,Hippocampus,C3HB6F1,Female,10x 3' v3,snRNA-seq
+TOTAL,44235,49,63,,,,,,,
