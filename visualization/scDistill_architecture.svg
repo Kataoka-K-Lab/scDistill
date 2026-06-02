@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900">
+  <defs>
+    <!-- Gradients -->
+    <linearGradient id="inputGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#E8F4F8"/>
+      <stop offset="100%" style="stop-color:#D4E8EF"/>
+    </linearGradient>
+    <linearGradient id="phase1Grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#FFF3E0"/>
+      <stop offset="100%" style="stop-color:#FFE0B2"/>
+    </linearGradient>
+    <linearGradient id="phase2aGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#E8F5E9"/>
+      <stop offset="100%" style="stop-color:#C8E6C9"/>
+    </linearGradient>
+    <linearGradient id="phase2bGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#F3E5F5"/>
+      <stop offset="100%" style="stop-color:#E1BEE7"/>
+    </linearGradient>
+    <linearGradient id="inferenceGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#E3F2FD"/>
+      <stop offset="100%" style="stop-color:#BBDEFB"/>
+    </linearGradient>
+
+    <!-- Arrow marker -->
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#555"/>
+    </marker>
+    <marker id="arrowhead-green" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#2E7D32"/>
+    </marker>
+    <marker id="arrowhead-purple" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#7B1FA2"/>
+    </marker>
+    <marker id="arrowhead-blue" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#1565C0"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="900" fill="#FAFAFA"/>
+
+  <!-- Title -->
+  <text x="600" y="40" font-family="Arial, sans-serif" font-size="28" font-weight="bold" fill="#333" text-anchor="middle">scDistill: Two-Phase Knowledge Distillation Architecture</text>
+
+  <!-- ========== DATA PREPROCESSING (Left side) ========== -->
+  <g transform="translate(50, 80)">
+    <rect x="0" y="0" width="200" height="180" rx="10" fill="url(#inputGrad)" stroke="#78909C" stroke-width="2"/>
+    <text x="100" y="25" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#37474F" text-anchor="middle">Data Preprocessing</text>
+
+    <!-- Raw counts box -->
+    <rect x="20" y="45" width="160" height="35" rx="5" fill="#FFFFFF" stroke="#78909C" stroke-width="1"/>
+    <text x="100" y="68" font-family="Arial, sans-serif" font-size="12" fill="#333" text-anchor="middle">Raw Counts X</text>
+
+    <!-- Arrow -->
+    <line x1="100" y1="80" x2="100" y2="100" stroke="#555" stroke-width="2" marker-end="url(#arrowhead)"/>
+    <text x="145" y="95" font-family="Arial, sans-serif" font-size="10" fill="#666" text-anchor="start">log₂(CPM+1)</text>
+
+    <!-- Normalized expression box -->
+    <rect x="20" y="105" width="160" height="35" rx="5" fill="#FFFFFF" stroke="#78909C" stroke-width="1"/>
+    <text x="100" y="128" font-family="Arial, sans-serif" font-size="12" fill="#333" text-anchor="middle">X_norm (N × G)</text>
+
+    <!-- Store info -->
+    <text x="100" y="160" font-family="Arial, sans-serif" font-size="10" fill="#666" text-anchor="middle" font-style="italic">Store: X_counts, library_size</text>
+  </g>
+
+  <!-- ========== PHASE 1: PCA + TEACHER ========== -->
+  <g transform="translate(300, 80)">
+    <rect x="0" y="0" width="350" height="180" rx="10" fill="url(#phase1Grad)" stroke="#F57C00" stroke-width="2"/>
+    <text x="175" y="25" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#E65100" text-anchor="middle">Phase 1: PCA + Teacher</text>
+
+    <!-- X_norm input -->
+    <rect x="20" y="50" width="80" height="40" rx="5" fill="#FFFFFF" stroke="#F57C00" stroke-width="1"/>
+    <text x="60" y="75" font-family="Arial, sans-serif" font-size="11" fill="#333" text-anchor="middle">X_norm</text>
+
+    <!-- Arrow to PCA -->
+    <line x1="100" y1="70" x2="130" y2="70" stroke="#F57C00" stroke-width="2" marker-end="url(#arrowhead)"/>
+
+    <!-- PCA box -->
+    <rect x="135" y="50" width="70" height="40" rx="5" fill="#FFF8E1" stroke="#FF8F00" stroke-width="2"/>
+    <text x="170" y="75" font-family="Arial, sans-serif" font-size="11" fill="#333" text-anchor="middle">PCA</text>
+
+    <!-- Arrow to Teacher -->
+    <line x1="205" y1="70" x2="235" y2="70" stroke="#F57C00" stroke-width="2" marker-end="url(#arrowhead)"/>
+
+    <!-- Teacher box -->
+    <rect x="240" y="40" width="90" height="60" rx="5" fill="#FFE0B2" stroke="#E65100" stroke-width="2"/>
+    <text x="285" y="62" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#BF360C" text-anchor="middle">Teacher</text>
+    <text x="285" y="78" font-family="Arial, sans-serif" font-size="9" fill="#666" text-anchor="middle">(Harmony, ComBat,</text>
+    <text x="285" y="90" font-family="Arial, sans-serif" font-size="9" fill="#666" text-anchor="middle">Scanorama, etc.)</text>
+
+    <!-- Arrow to Z* -->
+    <line x1="285" y1="100" x2="285" y2="125" stroke="#F57C00" stroke-width="2" marker-end="url(#arrowhead)"/>
+
+    <!-- Z* output -->
+    <rect x="230" y="130" width="110" height="40" rx="5" fill="#FFFFFF" stroke="#E65100" stroke-width="2"/>
+    <text x="285" y="148" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#BF360C" text-anchor="middle">Z* (Teacher)</text>
+    <text x="285" y="162" font-family="Arial, sans-serif" font-size="9" fill="#666" text-anchor="middle">Batch-corrected</text>
+
+    <!-- PCA output dim -->
+    <text x="170" y="100" font-family="Arial, sans-serif" font-size="9" fill="#666" text-anchor="middle">Z_pca</text>
+  </g>
+
+  <!-- ========== PHASE 2a: ENCODER TRAINING ========== -->
+  <g transform="translate(50, 300)">
+    <rect x="0" y="0" width="500" height="200" rx="10" fill="url(#phase2aGrad)" stroke="#2E7D32" stroke-width="2"/>
+    <text x="250" y="25" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#1B5E20" text-anchor="middle">Phase 2a: Encoder Training (X → Z*)</text>
+
+    <!-- X_norm input -->
+    <rect x="20" y="60" width="80" height="50" rx="5" fill="#FFFFFF" stroke="#2E7D32" stroke-width="1"/>
+    <text x="60" y="85" font-family="Arial, sans-serif" font-size="11" fill="#333" text-anchor="middle">X_norm</text>
+    <text x="60" y="100" font-family="Arial, sans-serif" font-size="9" fill="#666" text-anchor="middle">(N × G)</text>
+
+    <!-- Arrow -->
+    <line x1="100" y1="85" x2="130" y2="85" stroke="#2E7D32" stroke-width="2" marker-end="url(#arrowhead-green)"/>
+
+    <!-- Encoder box -->
+    <rect x="135" y="45" width="150" height="80" rx="8" fill="#C8E6C9" stroke="#388E3C" stroke-width="2"/>
+    <text x="210" y="70" font-family="Arial, sans-serif" font-size="12" font-weight="bold" fill="#1B5E20" text-anchor="middle">ENCODER</text>
+    <text x="210" y="88" font-family="Arial, sans-serif" font-size="9" fill="#555" text-anchor="middle">[Linear→ReLU→Dropout]</text>
+    <text x="210" y="100" font-family="Arial, sans-serif" font-size="9" fill="#555" text-anchor="middle">× n_layers</text>
+    <text x="210" y="115" font-family="Arial, sans-serif" font-size="9" fill="#555" text-anchor="middle">→ LayerNorm</text>
+
+    <!-- Arrow -->
+    <line x1="285" y1="85" x2="315" y2="85" stroke="#2E7D32" stroke-width="2" marker-end="url(#arrowhead-green)"/>
+
+    <!-- Z_pred output -->
+    <rect x="320" y="60" width="80" height="50" rx="5" fill="#FFFFFF" stroke="#2E7D32" stroke-width="2"/>
+    <text x="360" y="85" font-family="Arial, sans-serif" font-size="11" fill="#333" text-anchor="middle">Z_pred</text>
+    <text x="360" y="100" font-family="Arial, sans-serif" font-size="9" fill="#666" text-anchor="middle">(N × D)</text>
+
+    <!-- Loss computation -->
+    <rect x="320" y="140" width="160" height="45" rx="5" fill="#A5D6A7" stroke="#388E3C" stroke-width="2"/>
+    <text x="400" y="158" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#1B5E20" text-anchor="middle">Loss: MSE(Z_pred, Z*)</text>
+    <text x="400" y="175" font-family="Arial, sans-serif" font-size="10" fill="#555" text-anchor="middle">Distillation Loss</text>
+
+    <!-- Arrow from Z_pred to loss -->
+    <line x1="360" y1="110" x2="360" y2="135" stroke="#2E7D32" stroke-width="1.5" stroke-dasharray="4,2"/>
+
+    <!-- Z* reference arrow -->
+    <path d="M 530 85 Q 550 85 550 162 Q 550 190 480 162" stroke="#E65100" stroke-width="1.5" fill="none" stroke-dasharray="4,2"/>
+    <text x="540" y="130" font-family="Arial, sans-serif" font-size="10" fill="#E65100" text-anchor="start">Z* (from Phase 1)</text>
+  </g>
+
+  <!-- ========== PHASE 2b: DECODER TRAINING ========== -->
+  <g transform="translate(600, 300)">
+    <rect x="0" y="0" width="550" height="200" rx="10" fill="url(#phase2bGrad)" stroke="#7B1FA2" stroke-width="2"/>
+    <text x="275" y="25" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#4A148C" text-anchor="middle">Phase 2b: Decoder Training (Z → X) - Encoder Frozen</text>
+
+    <!-- Z input from encoder -->
+    <rect x="20" y="55" width="80" height="50" rx="5" fill="#E1BEE7" stroke="#7B1FA2" stroke-width="2"/>
+    <text x="60" y="77" font-family="Arial, sans-serif" font-size="10" fill="#333" text-anchor="middle">Z (frozen)</text>
+    <text x="60" y="92" font-family="Arial, sans-serif" font-size="9" fill="#666" text-anchor="middle">(N × D)</text>
+
+    <!-- Batch embedding -->
+    <rect x="20" y="115" width="80" height="35" rx="5" fill="#CE93D8" stroke="#8E24AA" stroke-width="1"/>
+    <text x="60" y="137" font-family="Arial, sans-serif" font-size="9" fill="#333" text-anchor="middle">Batch Embed</text>
+
+    <!-- Concat symbol -->
+    <circle cx="125" cy="90" r="12" fill="#9C27B0" stroke="#4A148C" stroke-width="1"/>
+    <text x="125" y="94" font-family="Arial, sans-serif" font-size="12" fill="white" text-anchor="middle">+</text>
+
+    <!-- Arrows to concat -->
+    <line x1="100" y1="80" x2="113" y2="87" stroke="#7B1FA2" stroke-width="1.5"/>
+    <line x1="100" y1="132" x2="113" y2="97" stroke="#7B1FA2" stroke-width="1.5"/>
+
+    <!-- Arrow to decoder -->
+    <line x1="137" y1="90" x2="155" y2="90" stroke="#7B1FA2" stroke-width="2" marker-end="url(#arrowhead-purple)"/>
+
+    <!-- Decoder box -->
+    <rect x="160" y="50" width="140" height="80" rx="8" fill="#CE93D8" stroke="#6A1B9A" stroke-width="2"/>
+    <text x="230" y="72" font-family="Arial, sans-serif" font-size="12" font-weight="bold" fill="#4A148C" text-anchor="middle">DECODER</text>
+    <text x="230" y="90" font-family="Arial, sans-serif" font-size="9" fill="#555" text-anchor="middle">[Linear→ReLU→Dropout]</text>
+    <text x="230" y="102" font-family="Arial, sans-serif" font-size="9" fill="#555" text-anchor="middle">× n_layers</text>
+    <text x="230" y="118" font-family="Arial, sans-serif" font-size="9" fill="#555" text-anchor="middle">→ Softmax (ρ)</text>
+
+    <!-- Arrow to output -->
+    <line x1="300" y1="90" x2="325" y2="90" stroke="#7B1FA2" stroke-width="2" marker-end="url(#arrowhead-purple)"/>
+
+    <!-- rho output -->
+    <rect x="330" y="55" width="70" height="35" rx="5" fill="#FFFFFF" stroke="#7B1FA2" stroke-width="1"/>
+    <text x="365" y="77" font-family="Arial, sans-serif" font-size="10" fill="#333" text-anchor="middle">ρ (rates)</text>
+
+    <!-- mu computation -->
+    <rect x="330" y="100" width="90" height="30" rx="5" fill="#E1BEE7" stroke="#7B1FA2" stroke-width="1"/>
+    <text x="375" y="120" font-family="Arial, sans-serif" font-size="9" fill="#333" text-anchor="middle">μ = L × ρ</text>
+
+    <!-- Library size input -->
+    <text x="330" y="145" font-family="Arial, sans-serif" font-size="8" fill="#666">L = library_size</text>
+
+    <!-- Loss computation -->
+    <rect x="430" y="70" width="100" height="60" rx="5" fill="#BA68C8" stroke="#6A1B9A" stroke-width="2"/>
+    <text x="480" y="90" font-family="Arial, sans-serif" font-size="10" font-weight="bold" fill="white" text-anchor="middle">Loss:</text>
+    <text x="480" y="105" font-family="Arial, sans-serif" font-size="9" fill="white" text-anchor="middle">NB NLL</text>
+    <text x="480" y="120" font-family="Arial, sans-serif" font-size="9" fill="white" text-anchor="middle">(X_counts, μ, θ)</text>
+
+    <!-- Arrow from mu to loss -->
+    <line x1="420" y1="115" x2="430" y2="105" stroke="#7B1FA2" stroke-width="1.5" stroke-dasharray="4,2"/>
+
+    <!-- theta parameter -->
+    <rect x="430" y="145" width="100" height="25" rx="5" fill="#F3E5F5" stroke="#9C27B0" stroke-width="1"/>
+    <text x="480" y="162" font-family="Arial, sans-serif" font-size="9" fill="#555" text-anchor="middle">θ (learnable, G)</text>
+  </g>
+
+  <!-- ========== INFERENCE ========== -->
+  <g transform="translate(200, 550)">
+    <rect x="0" y="0" width="800" height="150" rx="10" fill="url(#inferenceGrad)" stroke="#1565C0" stroke-width="2"/>
+    <text x="400" y="25" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#0D47A1" text-anchor="middle">Inference: Batch Correction</text>
+
+    <!-- New data input -->
+    <rect x="30" y="50" width="90" height="50" rx="5" fill="#FFFFFF" stroke="#1565C0" stroke-width="1"/>
+    <text x="75" y="72" font-family="Arial, sans-serif" font-size="11" fill="#333" text-anchor="middle">New X</text>
+    <text x="75" y="88" font-family="Arial, sans-serif" font-size="9" fill="#666" text-anchor="middle">(any batch)</text>
+
+    <!-- Arrow -->
+    <line x1="120" y1="75" x2="155" y2="75" stroke="#1565C0" stroke-width="2" marker-end="url(#arrowhead-blue)"/>
+
+    <!-- Encoder (trained) -->
+    <rect x="160" y="45" width="120" height="60" rx="8" fill="#90CAF9" stroke="#1565C0" stroke-width="2"/>
+    <text x="220" y="70" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#0D47A1" text-anchor="middle">ENCODER</text>
+    <text x="220" y="90" font-family="Arial, sans-serif" font-size="9" fill="#555" text-anchor="middle">(trained)</text>
+
+    <!-- Arrow -->
+    <line x1="280" y1="75" x2="315" y2="75" stroke="#1565C0" stroke-width="2" marker-end="url(#arrowhead-blue)"/>
+
+    <!-- Z output -->
+    <rect x="320" y="50" width="80" height="50" rx="5" fill="#FFFFFF" stroke="#1565C0" stroke-width="2"/>
+    <text x="360" y="72" font-family="Arial, sans-serif" font-size="11" fill="#333" text-anchor="middle">Z</text>
+    <text x="360" y="88" font-family="Arial, sans-serif" font-size="9" fill="#666" text-anchor="middle">(batch-free)</text>
+
+    <!-- Arrow -->
+    <line x1="400" y1="75" x2="435" y2="75" stroke="#1565C0" stroke-width="2" marker-end="url(#arrowhead-blue)"/>
+
+    <!-- Target batch selection -->
+    <rect x="405" y="105" width="90" height="30" rx="5" fill="#BBDEFB" stroke="#1976D2" stroke-width="1"/>
+    <text x="450" y="125" font-family="Arial, sans-serif" font-size="9" fill="#0D47A1" text-anchor="middle">target_batch=0</text>
+
+    <!-- Decoder (trained) -->
+    <rect x="440" y="45" width="120" height="60" rx="8" fill="#90CAF9" stroke="#1565C0" stroke-width="2"/>
+    <text x="500" y="70" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#0D47A1" text-anchor="middle">DECODER</text>
+    <text x="500" y="90" font-family="Arial, sans-serif" font-size="9" fill="#555" text-anchor="middle">(trained)</text>
+
+    <!-- Arrow from target batch -->
+    <line x1="470" y1="105" x2="480" y2="105" stroke="#1976D2" stroke-width="1" stroke-dasharray="3,2"/>
+
+    <!-- Arrow -->
+    <line x1="560" y1="75" x2="595" y2="75" stroke="#1565C0" stroke-width="2" marker-end="url(#arrowhead-blue)"/>
+
+    <!-- Corrected output -->
+    <rect x="600" y="45" width="160" height="60" rx="5" fill="#FFFFFF" stroke="#1565C0" stroke-width="2"/>
+    <text x="680" y="68" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#0D47A1" text-anchor="middle">X_corrected</text>
+    <text x="680" y="85" font-family="Arial, sans-serif" font-size="9" fill="#666" text-anchor="middle">log₂(CPM+1) scale</text>
+    <text x="680" y="98" font-family="Arial, sans-serif" font-size="9" fill="#388E3C" text-anchor="middle">Batch-corrected!</text>
+  </g>
+
+  <!-- ========== CONNECTING ARROWS BETWEEN PHASES ========== -->
+  <!-- Phase 1 to Phase 2a -->
+  <path d="M 500 260 Q 400 280 280 300" stroke="#E65100" stroke-width="2" fill="none" stroke-dasharray="5,3" marker-end="url(#arrowhead)"/>
+  <text x="380" y="270" font-family="Arial, sans-serif" font-size="10" fill="#E65100">Z* target</text>
+
+  <!-- Phase 2a to Phase 2b -->
+  <path d="M 550 400 L 600 400" stroke="#555" stroke-width="2" marker-end="url(#arrowhead)"/>
+  <text x="575" y="390" font-family="Arial, sans-serif" font-size="9" fill="#555">Encoder frozen</text>
+
+  <!-- Phases to Inference -->
+  <line x1="600" y1="500" x2="600" y2="550" stroke="#555" stroke-width="2" marker-end="url(#arrowhead)"/>
+
+  <!-- ========== LEGEND ========== -->
+  <g transform="translate(50, 730)">
+    <rect x="0" y="0" width="1100" height="150" rx="10" fill="#ECEFF1" stroke="#90A4AE" stroke-width="1"/>
+    <text x="550" y="25" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#37474F" text-anchor="middle">Key Components &amp; Training Details</text>
+
+    <!-- Column 1 -->
+    <g transform="translate(30, 40)">
+      <rect x="0" y="0" width="15" height="15" fill="url(#phase1Grad)" stroke="#F57C00" stroke-width="1"/>
+      <text x="25" y="12" font-family="Arial, sans-serif" font-size="11" fill="#333">Phase 1: PCA + Teacher (one-time)</text>
+
+      <rect x="0" y="25" width="15" height="15" fill="url(#phase2aGrad)" stroke="#2E7D32" stroke-width="1"/>
+      <text x="25" y="37" font-family="Arial, sans-serif" font-size="11" fill="#333">Phase 2a: Encoder Training (MSE loss)</text>
+
+      <rect x="0" y="50" width="15" height="15" fill="url(#phase2bGrad)" stroke="#7B1FA2" stroke-width="1"/>
+      <text x="25" y="62" font-family="Arial, sans-serif" font-size="11" fill="#333">Phase 2b: Decoder Training (NB loss)</text>
+
+      <rect x="0" y="75" width="15" height="15" fill="url(#inferenceGrad)" stroke="#1565C0" stroke-width="1"/>
+      <text x="25" y="87" font-family="Arial, sans-serif" font-size="11" fill="#333">Inference: Apply to new data</text>
+    </g>
+
+    <!-- Column 2 -->
+    <g transform="translate(350, 40)">
+      <text x="0" y="12" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#333">Encoder Architecture:</text>
+      <text x="0" y="30" font-family="Arial, sans-serif" font-size="10" fill="#555">X (G) → [Linear(H)→ReLU→Dropout]×L → Linear(D) → LayerNorm → Z (D)</text>
+
+      <text x="0" y="55" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#333">Decoder Architecture:</text>
+      <text x="0" y="73" font-family="Arial, sans-serif" font-size="10" fill="#555">[Z (D) ⊕ Batch_emb] → [Linear(H)→ReLU→Dropout]×L → Linear(G) → Softmax → ρ</text>
+      <text x="0" y="91" font-family="Arial, sans-serif" font-size="10" fill="#555">μ = library_size × ρ,  θ = learnable (G,)</text>
+    </g>
+
+    <!-- Column 3 -->
+    <g transform="translate(850, 40)">
+      <text x="0" y="12" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#333">Default Parameters:</text>
+      <text x="0" y="30" font-family="Arial, sans-serif" font-size="10" fill="#555">• n_latent = 50</text>
+      <text x="0" y="45" font-family="Arial, sans-serif" font-size="10" fill="#555">• n_hidden = 128</text>
+      <text x="0" y="60" font-family="Arial, sans-serif" font-size="10" fill="#555">• n_layers = 2</text>
+      <text x="0" y="75" font-family="Arial, sans-serif" font-size="10" fill="#555">• dropout = 0.1</text>
+      <text x="0" y="90" font-family="Arial, sans-serif" font-size="10" fill="#555">• batch_embedding = 10</text>
+    </g>
+  </g>
+
+  <!-- Copyright -->
+  <text x="1150" y="885" font-family="Arial, sans-serif" font-size="10" fill="#999" text-anchor="end">scDistill Architecture v1.0</text>
+</svg>
