@@ -30,7 +30,7 @@ from typing import Optional, Literal, List, Union, TYPE_CHECKING
 from anndata import AnnData
 
 if TYPE_CHECKING:
-    from .de import PseudobulkConfig, BayesianConfig
+    from .de import PseudobulkConfig
     from .cache import CacheConfig
 
 from .nn.encoder import Encoder
@@ -613,14 +613,14 @@ class Distiller:
         group1: str,
         group2: str,
         sample_key: Optional[str] = None,
-        how: Optional[Union["PseudobulkConfig", "BayesianConfig"]] = None,
+        how: Optional["PseudobulkConfig"] = None,
         fdr_threshold: float = 0.05,
         idx: Optional[np.ndarray] = None,
     ) -> pd.DataFrame:
-        """Differential expression analysis.
+        """Pseudobulk DESeq2 differential expression analysis.
 
-        Wrapper around scdistill.de.differential_expression that provides
-        convenient access to both pseudobulk and Bayesian DE methods.
+        Wrapper around scdistill.de.differential_expression. scDistill ships a
+        single, benchmarked DE method: sample-level pseudobulk with DESeq2.
 
         LFC Convention: LFC = log2(group1 / group2)
         - Positive LFC: higher in group1
@@ -634,10 +634,10 @@ class Distiller:
             Target group (numerator in fold change).
         group2 : str
             Reference group (denominator in fold change).
-        sample_key : str, optional
-            Column for sample/donor IDs. Required for pseudobulk method.
-        how : PseudobulkConfig or BayesianConfig, optional
-            DE method configuration. If None, uses PseudobulkConfig().
+        sample_key : str
+            Column for sample/donor IDs. Required for pseudobulk DE.
+        how : PseudobulkConfig, optional
+            DE configuration. If None, uses PseudobulkConfig().
         fdr_threshold : float, default=0.05
             FDR threshold for DE calling.
         idx : np.ndarray, optional
@@ -646,29 +646,19 @@ class Distiller:
         Returns
         -------
         pd.DataFrame
-            DE results. Columns depend on method.
+            DE results: gene, lfc, lfc_std, pval, fdr, is_de, direction.
 
         Examples
         --------
-        >>> # Pseudobulk DE (recommended)
         >>> de_results = model.differential_expression(
         ...     groupby="condition",
         ...     group1="treated",
         ...     group2="control",
         ...     sample_key="patient_id",
         ... )
-
-        >>> # Bayesian MC Dropout DE
-        >>> from scdistill.de import BayesianConfig
-        >>> de_results = model.differential_expression(
-        ...     groupby="condition",
-        ...     group1="treated",
-        ...     group2="control",
-        ...     how=BayesianConfig(n_samples=100),
-        ... )
         """
         from scdistill.de import differential_expression as de_func
-        from scdistill.de import PseudobulkConfig, BayesianConfig
+        from scdistill.de import PseudobulkConfig
 
         if not self.is_trained:
             raise ValueError("Model not trained. Run train() first.")
@@ -689,21 +679,17 @@ class Distiller:
         # Build config object
         if how is None:
             config = PseudobulkConfig()
-        elif isinstance(how, (PseudobulkConfig, BayesianConfig)):
+        elif isinstance(how, PseudobulkConfig):
             config = how
         else:
             raise TypeError(
-                f"how must be PseudobulkConfig, BayesianConfig, or None. "
-                f"Got {type(how).__name__}"
+                f"how must be a PseudobulkConfig or None. Got {type(how).__name__}"
             )
 
-        # Get sample labels for pseudobulk
-        if isinstance(config, PseudobulkConfig):
-            if sample_key is None:
-                raise ValueError("sample_key is required for pseudobulk DE")
-            sample_labels = self.adata.obs[sample_key].values
-        else:
-            sample_labels = None
+        # Sample labels are required for pseudobulk DESeq2
+        if sample_key is None:
+            raise ValueError("sample_key is required for pseudobulk DESeq2 DE")
+        sample_labels = self.adata.obs[sample_key].values
 
         # Call de.differential_expression
         return de_func(

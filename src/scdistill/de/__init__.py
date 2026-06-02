@@ -1,11 +1,10 @@
 """Differential Expression module for scDistill.
 
-Provides two DE analysis methods using trained encoder/decoder models:
-
-1. **pseudobulk** (default): Sample-level pseudobulk DE analysis with proper
-   statistical testing. Recommended for most use cases.
-
-2. **bayesian**: Bayesian MC Dropout DE with uncertainty quantification.
+Provides a single consolidated DE method: **pseudobulk + DESeq2**. Cells are
+aggregated into per-sample pseudobulk profiles using the trained
+encoder/decoder, then DESeq2 (negative-binomial) testing is applied at the
+sample level. A gene is called DE when ``fdr < fdr_threshold`` AND
+``|lfc| >= lfc_threshold`` (default 0.2, matching the manuscript).
 
 Example
 -------
@@ -17,7 +16,7 @@ Example
 ...     sample_key="patient_id",
 ... )
 
->>> # Direct API with config objects
+>>> # Direct API
 >>> from scdistill.de import differential_expression, PseudobulkConfig
 >>> results = differential_expression(
 ...     idx1=treated_idx,
@@ -27,18 +26,16 @@ Example
 ...     decoder=model.decoder,
 ...     X_input=X_input,
 ...     sample_labels=samples,
-...     how=PseudobulkConfig(method='deseq2'),
+...     how=PseudobulkConfig(),
 ... )
 """
 
 from .differential_expression import (
     differential_expression,
     PseudobulkConfig,
-    BayesianConfig,
 )
 
 __all__ = [
     'differential_expression',
     'PseudobulkConfig',
-    'BayesianConfig',
 ]
