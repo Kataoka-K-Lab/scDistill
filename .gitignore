@@ -48,6 +48,5 @@ tests/
 visualization/
 benchmarks/
 
-# Manuscript (LaTeX) and local agent state — keep out of git
-article/
+# Local agent state — keep out of git
 .claude/

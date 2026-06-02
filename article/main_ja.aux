@@ -1,0 +1,107 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyperFirstAtBeginDocument{\AtBeginDocument}
+\HyperFirstAtBeginDocument{\ifx\hyper@anchor\@undefined
+\global\let\oldcontentsline\contentsline
+\gdef\contentsline#1#2#3#4{\oldcontentsline{#1}{#2}{#3}}
+\global\let\oldnewlabel\newlabel
+\gdef\newlabel#1#2{\newlabelxx{#1}#2}
+\gdef\newlabelxx#1#2#3#4#5#6{\oldnewlabel{#1}{{#2}{#3}}}
+\AtEndDocument{\ifx\hyper@anchor\@undefined
+\let\contentsline\oldcontentsline
+\let\newlabel\oldnewlabel
+\fi}
+\fi}
+\global\let\hyper@last\relax 
+\gdef\HyperFirstAtBeginDocument#1{#1}
+\providecommand*\HyPL@Entry[1]{}
+\bibstyle{unsrtnat}
+\citation{tanay2017scaling}
+\citation{regev2017human}
+\citation{tran2020benchmark}
+\citation{korsunsky2019fast}
+\citation{haghverdi2018batch}
+\citation{hie2019efficient}
+\citation{johnson2007adjusting}
+\citation{lopez2018deep}
+\citation{xu2021probabilistic}
+\citation{zhang2024scDisInFact}
+\citation{luecken2022benchmarking}
+\citation{nguyen2023benchmarking}
+\citation{argelaguet2021computational}
+\HyPL@Entry{0<</S/D>>}
+\citation{hinton2015distilling}
+\citation{stephenson2021single,wilk2020single}
+\citation{blancomelo2020imbalanced,hadjadj2020impaired,delvalle2020inflammatory,silvin2020elevated,mehta2020covid,karki2021synergism}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces \textbf  {Overview of scDistill.} \textbf  {a,}\nobreakspace  {}二相知識蒸留フレームワークのアーキテクチャ。Phase\nobreakspace  {}1では、PCA埋め込みが教師手法により補正される。Phase\nobreakspace  {}2では、エンコーダが教師のバッチ補正済み埋め込みを蒸留するよう訓練され（2a）、凍結されたエンコーダを用いてデコーダがバッチ条件付けにより発現を再構成するよう訓練される（2b）。推論時には、参照バッチ埋め込みを用いたデコーディングによりバッチ補正済み発現が得られる。 \textbf  {b,}\nobreakspace  {}10{,}000から93{,}748（全細胞）細胞のCOVID PBMCサブサンプルにおけるscDistill、scVI、scANVI、およびscDisInFactの実行時間（左、対数スケール）およびピークメモリ（右）（サイズごとに単一測定、20訓練エポック、CPU）。scDistillは小規模では最速の部類の手法であり、$10^5$細胞付近では同等のコストであるのに対し、scANVIは終始最も遅い；ピークメモリは手法間で同等である。scDistillのコストに対する教師の寄与（Harmonyベースライン）はSupplementary Fig.\nobreakspace  {}1に示す。\relax }}{8}{figure.caption.8}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{fig:overview}{{1}{8}{\textbf {Overview of scDistill.} \textbf {a,}~二相知識蒸留フレームワークのアーキテクチャ。Phase~1では、PCA埋め込みが教師手法により補正される。Phase~2では、エンコーダが教師のバッチ補正済み埋め込みを蒸留するよう訓練され（2a）、凍結されたエンコーダを用いてデコーダがバッチ条件付けにより発現を再構成するよう訓練される（2b）。推論時には、参照バッチ埋め込みを用いたデコーディングによりバッチ補正済み発現が得られる。 \textbf {b,}~10{,}000から93{,}748（全細胞）細胞のCOVID PBMCサブサンプルにおけるscDistill、scVI、scANVI、およびscDisInFactの実行時間（左、対数スケール）およびピークメモリ（右）（サイズごとに単一測定、20訓練エポック、CPU）。scDistillは小規模では最速の部類の手法であり、$10^5$細胞付近では同等のコストであるのに対し、scANVIは終始最も遅い；ピークメモリは手法間で同等である。scDistillのコストに対する教師の寄与（Harmonyベースライン）はSupplementary Fig.~1に示す。\relax }{figure.caption.8}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces \textbf  {Benchmarking on simulated data with known ground truth.} \textbf  {a,}\nobreakspace  {}9手法（scDistillおよび8つの競合手法）と6シミュレーションシナリオにわたる4つのメトリクスの性能比較：Covariate DE F1、Cell-type Marker F1、Batch Correction、およびBio Conservation。各点は6シナリオのうちの1つ（$n=6$）；破線はrawデータのベースラインを示す。色はシナリオをエンコードする。 \textbf  {b,}\nobreakspace  {}バッチ効果の強度を変化させた場合（左；生物学的シグナルは中程度に固定）および生物学的シグナルの強度を変化させた場合（右；バッチ効果は中程度に固定）のDE F1スコア；色は手法をエンコードする。 \textbf  {c,}\nobreakspace  {}各深層生成手法およびscDistillにおける真のDE遺伝子（赤）と非DE遺伝子（灰色）の信頼度スコアの分布。信頼度スコアは手法ネイティブ（scVI/scANVIではDEの確率、scDisInFactでは遺伝子スコア、scDistillでは$1-$FDR）であり、手法間で絶対スケールにおいて直接比較できない。 \textbf  {d,}\nobreakspace  {}DE検出の識別能力を定量化する信号対雑音（S/N）比（真のDEと非DEの信頼度スコア間の標準化された平均差）。\relax }}{9}{figure.caption.9}\protected@file@percent }
+\newlabel{fig:simulation}{{2}{9}{\textbf {Benchmarking on simulated data with known ground truth.} \textbf {a,}~9手法（scDistillおよび8つの競合手法）と6シミュレーションシナリオにわたる4つのメトリクスの性能比較：Covariate DE F1、Cell-type Marker F1、Batch Correction、およびBio Conservation。各点は6シナリオのうちの1つ（$n=6$）；破線はrawデータのベースラインを示す。色はシナリオをエンコードする。 \textbf {b,}~バッチ効果の強度を変化させた場合（左；生物学的シグナルは中程度に固定）および生物学的シグナルの強度を変化させた場合（右；バッチ効果は中程度に固定）のDE F1スコア；色は手法をエンコードする。 \textbf {c,}~各深層生成手法およびscDistillにおける真のDE遺伝子（赤）と非DE遺伝子（灰色）の信頼度スコアの分布。信頼度スコアは手法ネイティブ（scVI/scANVIではDEの確率、scDisInFactでは遺伝子スコア、scDistillでは$1-$FDR）であり、手法間で絶対スケールにおいて直接比較できない。 \textbf {d,}~DE検出の識別能力を定量化する信号対雑音（S/N）比（真のDEと非DEの信頼度スコア間の標準化された平均差）。\relax }{figure.caption.9}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces \textbf  {Ablation study: impact of teacher selection.} \textbf  {a,}\nobreakspace  {}6つの異なる教師を用いたscDistillの、6シミュレーションシナリオにわたる3つのメトリクス（Covariate DE F1、Batch Correction、Bio Conservation）の性能。各点は1シナリオ；色はシナリオをエンコードする。 \textbf  {b,}\nobreakspace  {}バッチ効果の強度がバッチ補正、生物学的保存、およびDE F1に与える影響（生物学的シグナルは中程度に固定）；色は教師をエンコードする。 \textbf  {c,}\nobreakspace  {}生物学的シグナルの強度の影響（バッチ効果は中程度に固定）；色は教師をエンコードする。 \textbf  {d,}\nobreakspace  {}各教師手法の実行時間（6シミュレーションシナリオにわたる平均$\pm $標準偏差）。\relax }}{10}{figure.caption.10}\protected@file@percent }
+\newlabel{fig:ablation}{{3}{10}{\textbf {Ablation study: impact of teacher selection.} \textbf {a,}~6つの異なる教師を用いたscDistillの、6シミュレーションシナリオにわたる3つのメトリクス（Covariate DE F1、Batch Correction、Bio Conservation）の性能。各点は1シナリオ；色はシナリオをエンコードする。 \textbf {b,}~バッチ効果の強度がバッチ補正、生物学的保存、およびDE F1に与える影響（生物学的シグナルは中程度に固定）；色は教師をエンコードする。 \textbf {c,}~生物学的シグナルの強度の影響（バッチ効果は中程度に固定）；色は教師をエンコードする。 \textbf {d,}~各教師手法の実行時間（6シミュレーションシナリオにわたる平均$\pm $標準偏差）。\relax }{figure.caption.10}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces \textbf  {Real-world benchmarking: COVID-19 PBMC case study.} \textbf  {a,}\nobreakspace  {}各手法のDE遺伝子の偽陽性率（FPR）。2つの研究間の健常対健常のヌル比較におけるDE検出の割合として定義される（COVID対健常の感度ではない）；バーは3つのバランスの取れた細胞型（B、CD4$^+$ T、CD8$^+$ T）にわたる平均で、エラーバーは標準誤差を示す（$n=3$）。細胞型ごとの値はSupplementary Fig.\nobreakspace  {}6c。 \textbf  {b,}\nobreakspace  {}代表的なCOVID-19関連免疫パスウェイのセットに対するGOパスウェイ濃縮解析（ドットサイズ：遺伝子数；色：$-\qopname  \relax o{log}_{10}$(FDR)、15で上限）；過剰代表解析、FDR $< 0.05$）；全細胞型にわたる補完的なHallmark遺伝子セット濃縮（GSEA）はSupplementary Fig.\nobreakspace  {}7。 \textbf  {c,}\nobreakspace  {}細胞型（上段）および由来研究（下段）で色分けされたUMAP可視化。 \textbf  {d,}\nobreakspace  {}細胞型ごとの既知COVID-19応答遺伝子の再現率（色の濃さ：再現率のパーセンテージ；分数：検出数/既知DE遺伝子総数）。見出しの93\%は5つの細胞型にわたる平均再現率である。\relax }}{11}{figure.caption.11}\protected@file@percent }
+\newlabel{fig:covid}{{4}{11}{\textbf {Real-world benchmarking: COVID-19 PBMC case study.} \textbf {a,}~各手法のDE遺伝子の偽陽性率（FPR）。2つの研究間の健常対健常のヌル比較におけるDE検出の割合として定義される（COVID対健常の感度ではない）；バーは3つのバランスの取れた細胞型（B、CD4$^+$ T、CD8$^+$ T）にわたる平均で、エラーバーは標準誤差を示す（$n=3$）。細胞型ごとの値はSupplementary Fig.~6c。 \textbf {b,}~代表的なCOVID-19関連免疫パスウェイのセットに対するGOパスウェイ濃縮解析（ドットサイズ：遺伝子数；色：$-\log _{10}$(FDR)、15で上限）；過剰代表解析、FDR $< 0.05$）；全細胞型にわたる補完的なHallmark遺伝子セット濃縮（GSEA）はSupplementary Fig.~7。 \textbf {c,}~細胞型（上段）および由来研究（下段）で色分けされたUMAP可視化。 \textbf {d,}~細胞型ごとの既知COVID-19応答遺伝子の再現率（色の濃さ：再現率のパーセンテージ；分数：検出数/既知DE遺伝子総数）。見出しの93\%は5つの細胞型にわたる平均再現率である。\relax }{figure.caption.11}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces \textbf  {Real-world benchmarking: endothelial aging atlas (continuous phenotype).} 12のマウス老化研究からの44{,}235内皮細胞に対する5つの手法（Raw、scDistill、scVI、scANVI、scDisInFact）。 \textbf  {a,}\nobreakspace  {}年齢（上段）および由来研究（下段）で色分けされたUMAP可視化；各パネルは独立してスケーリングされている。 \textbf  {b,}\nobreakspace  {}研究間再現性を示す8つの代表的な検証済み老化マーカーのフォレストプロット（研究ごとの擬似バルクDESeq2；点は$\qopname  \relax o{log}_2$フォールドチェンジ、エラーバーは$\pm 1.96$ SE；赤：調整済み$p < 0.05$）。 \textbf  {c,}\nobreakspace  {}メタ分析で検証された老化マーカーの回復（左；$\geq 2$および$\geq 3$の独立した研究で有意な遺伝子；バーのラベルは回復されたマーカー数を示す）および各手法により差次的発現と判定された遺伝子数（右；精度は判定された遺伝子のうち$\geq 2$研究のマーカーである割合）。scVIとscANVIは一つも回復しない；scDisInFactは大規模な過剰検出によってのみ高い再現率を達成する。 \textbf  {d,}\nobreakspace  {}代表的な老化パスウェイに対するGSEA正規化濃縮スコア（GO Biological Process）、Raw対scDistill（$*$ FDR $< 0.25$）。\relax }}{12}{figure.caption.12}\protected@file@percent }
+\newlabel{fig:aging}{{5}{12}{\textbf {Real-world benchmarking: endothelial aging atlas (continuous phenotype).} 12のマウス老化研究からの44{,}235内皮細胞に対する5つの手法（Raw、scDistill、scVI、scANVI、scDisInFact）。 \textbf {a,}~年齢（上段）および由来研究（下段）で色分けされたUMAP可視化；各パネルは独立してスケーリングされている。 \textbf {b,}~研究間再現性を示す8つの代表的な検証済み老化マーカーのフォレストプロット（研究ごとの擬似バルクDESeq2；点は$\log _2$フォールドチェンジ、エラーバーは$\pm 1.96$ SE；赤：調整済み$p < 0.05$）。 \textbf {c,}~メタ分析で検証された老化マーカーの回復（左；$\geq 2$および$\geq 3$の独立した研究で有意な遺伝子；バーのラベルは回復されたマーカー数を示す）および各手法により差次的発現と判定された遺伝子数（右；精度は判定された遺伝子のうち$\geq 2$研究のマーカーである割合）。scVIとscANVIは一つも回復しない；scDisInFactは大規模な過剰検出によってのみ高い再現率を達成する。 \textbf {d,}~代表的な老化パスウェイに対するGSEA正規化濃縮スコア（GO Biological Process）、Raw対scDistill（$*$ FDR $< 0.25$）。\relax }{figure.caption.12}{}}
+\citation{korsunsky2019fast}
+\citation{johnson2007adjusting}
+\citation{hie2019efficient}
+\citation{haghverdi2018batch}
+\citation{welch2019single}
+\citation{kang2021efficient}
+\citation{love2014moderated}
+\@writefile{toc}{\contentsline {paragraph}{Pseudobulk DE (default).}{16}{section*.23}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{DE detection metrics.}{16}{section*.25}\protected@file@percent }
+\citation{luecken2022benchmarking}
+\citation{song2024scdesign3}
+\citation{lopez2018deep}
+\citation{xu2021probabilistic}
+\citation{zhang2024scDisInFact}
+\citation{korsunsky2019fast}
+\citation{haghverdi2018batch}
+\citation{welch2019single}
+\citation{kang2021efficient}
+\citation{polanski2020bbknn}
+\citation{stephenson2021single,wilk2020single}
+\citation{blancomelo2020imbalanced,hadjadj2020impaired,delvalle2020inflammatory,silvin2020elevated,gaebler2021evolution,turner2021sars,mehta2020covid,rodrigues2021inflammasomes,karki2021synergism}
+\@writefile{toc}{\contentsline {paragraph}{Integration metrics.}{17}{section*.26}\protected@file@percent }
+\citation{paszke2019pytorch}
+\citation{wolf2018scanpy}
+\citation{virshup2024anndata}
+\citation{luecken2022benchmarking}
+\bibdata{references}
+\bibcite{tanay2017scaling}{{1}{2017}{{Tanay and Regev}}{{}}}
+\bibcite{regev2017human}{{2}{2017}{{Regev et~al.}}{{Regev, Teichmann, Lander, Amit, Benoist, Birney, Bodenmiller, Campbell, Carninci, Clatworthy, et~al.}}}
+\bibcite{tran2020benchmark}{{3}{2020}{{Tran et~al.}}{{Tran, Ang, Chevrier, Zhang, Lee, Goh, and Chen}}}
+\bibcite{korsunsky2019fast}{{4}{2019}{{Korsunsky et~al.}}{{Korsunsky, Millard, Fan, Slowikowski, Zhang, Wei, Baglaenko, Brenner, Loh, and Raychaudhuri}}}
+\bibcite{haghverdi2018batch}{{5}{2018}{{Haghverdi et~al.}}{{Haghverdi, Lun, Morgan, and Marioni}}}
+\bibcite{hie2019efficient}{{6}{2019}{{Hie et~al.}}{{Hie, Bryson, and Berger}}}
+\bibcite{johnson2007adjusting}{{7}{2007}{{Johnson et~al.}}{{Johnson, Li, and Rabinovic}}}
+\bibcite{lopez2018deep}{{8}{2018}{{Lopez et~al.}}{{Lopez, Regier, Cole, Jordan, and Yosef}}}
+\bibcite{xu2021probabilistic}{{9}{2021}{{Xu et~al.}}{{Xu, Lopez, Mehlman, Regier, Jordan, and Yosef}}}
+\bibcite{zhang2024scDisInFact}{{10}{2024}{{Zhang et~al.}}{{Zhang, Zhao, Bindra, Qiu, and Zhang}}}
+\bibcite{luecken2022benchmarking}{{11}{2022}{{Luecken et~al.}}{{Luecken, B{\"u}ttner, Chaichoompu, Danese, Interlandi, M{\"u}ller, Strobl, Zappia, Dugas, K{\"u}hnel, et~al.}}}
+\bibcite{nguyen2023benchmarking}{{12}{2023}{{Nguyen et~al.}}{{Nguyen, Baik, Yoon, Park, and Nam}}}
+\bibcite{argelaguet2021computational}{{13}{2021}{{Argelaguet et~al.}}{{Argelaguet, Cuomo, Stegle, and Marioni}}}
+\bibcite{hinton2015distilling}{{14}{2015}{{Hinton et~al.}}{{Hinton, Vinyals, and Dean}}}
+\bibcite{stephenson2021single}{{15}{2021}{{Stephenson et~al.}}{{Stephenson, Reynolds, Botting, Calero-Nieto, Morgan, Tuong, Bach, Sungnak, Worlock, Yoshida, et~al.}}}
+\bibcite{wilk2020single}{{16}{2020}{{Wilk et~al.}}{{Wilk, Rustagi, Zhao, Roque, Mart{\'\i }nez-Col{\'o}n, McKechnie, Ivison, Ranganath, Vergara, Hollis, et~al.}}}
+\bibcite{blancomelo2020imbalanced}{{17}{2020}{{Blanco-Melo et~al.}}{{Blanco-Melo, Nilsson-Payant, Liu, Uhl, Hoagland, M{\o }ller, Jordan, Oishi, Panis, Sachs, et~al.}}}
+\bibcite{hadjadj2020impaired}{{18}{2020}{{Hadjadj et~al.}}{{Hadjadj, Yatim, Barnabei, Corneau, Boussier, Smith, P{\'e}r{\'e}, Charbit, Bondet, Chenevier-Gobeaux, et~al.}}}
+\bibcite{delvalle2020inflammatory}{{19}{2020}{{Del~Valle et~al.}}{{Del~Valle, Kim-Schulze, Huang, Beckmann, Nirenberg, Wang, Lavin, Swartz, Madduri, Stock, et~al.}}}
+\bibcite{silvin2020elevated}{{20}{2020}{{Silvin et~al.}}{{Silvin, Chapuis, Dunsmore, Goubet, Dubuisson, Derosa, Almire, Henon, Kosmider, Droin, et~al.}}}
+\bibcite{mehta2020covid}{{21}{2020}{{Mehta et~al.}}{{Mehta, McAuley, Brown, Sanchez, Tattersall, and Manson}}}
+\bibcite{karki2021synergism}{{22}{2021}{{Karki et~al.}}{{Karki, Sharma, Tuladhar, Williams, Zalduondo, Samir, Zheng, Sundaram, Banoth, Malireddi, et~al.}}}
+\bibcite{welch2019single}{{23}{2019}{{Welch et~al.}}{{Welch, Kozareva, Ferreira, Vanderburg, Martin, and Macosko}}}
+\bibcite{kang2021efficient}{{24}{2021}{{Kang et~al.}}{{Kang, Nathan, Weinand, Zhang, Millard, Rumker, Moody, Korsunsky, and Raychaudhuri}}}
+\bibcite{love2014moderated}{{25}{2014}{{Love et~al.}}{{Love, Huber, and Anders}}}
+\bibcite{song2024scdesign3}{{26}{2024}{{Song et~al.}}{{Song, Wang, Yan, Liu, Sun, and Li}}}
+\bibcite{polanski2020bbknn}{{27}{2020}{{Pola{\'n}ski et~al.}}{{Pola{\'n}ski, Young, Miao, Meyer, Teichmann, and Park}}}
+\bibcite{gaebler2021evolution}{{28}{2021}{{Gaebler et~al.}}{{Gaebler, Wang, Lorenzi, Muecksch, Finkin, Tokuyama, Cho, Jankovic, Schaefer-Babajew, Oliveira, et~al.}}}
+\bibcite{turner2021sars}{{29}{2021}{{Turner et~al.}}{{Turner, Kim, Kalaidina, Goss, Rauseo, Schmitz, Hansen, Haile, Klebert, Pusic, et~al.}}}
+\bibcite{rodrigues2021inflammasomes}{{30}{2021}{{Rodrigues et~al.}}{{Rodrigues, de~S{\'a}~Kelen~M, Ishimoto, Becerra, Oliveira, Almeida, Gon{\c {c}}alves, Perucello, Andrade, Castro, et~al.}}}
+\bibcite{paszke2019pytorch}{{31}{2019}{{Paszke et~al.}}{{Paszke, Gross, Massa, Lerer, Bradbury, Chanan, Killeen, Lin, Gimelshein, Antiga, et~al.}}}
+\bibcite{wolf2018scanpy}{{32}{2018}{{Wolf et~al.}}{{Wolf, Angerer, and Theis}}}
+\bibcite{virshup2024anndata}{{33}{2024}{{Virshup et~al.}}{{Virshup, Rybakov, Theis, Angerer, and Wolf}}}
+\gdef \@abspage@last{22}

@@ -1,0 +1,46 @@
+\section*{Introduction}
+
+% Single-cell RNA sequencing (scRNA-seq) has revolutionized our understanding of cellular heterogeneity, enabling the characterization of cell types, states, and transcriptional programs at unprecedented resolution \citep{tanay2017scaling}.
+シングルセルRNAシーケンシング（scRNA-seq）は細胞の不均一性に対する我々の理解に革命をもたらし、細胞型、状態、および転写プログラムの前例のない解像度での特性評価を可能にした\citep{tanay2017scaling}。
+% As the scale and ambition of single-cell studies grow, integrating data across multiple batches, laboratories, and experimental platforms has become essential for constructing comprehensive cell atlases and performing cross-study analyses \citep{regev2017human}.
+シングルセル研究の規模と野心が拡大するにつれ、複数のバッチ、研究室、および実験プラットフォームにわたるデータの統合が、包括的な細胞アトラスの構築およびクロススタディ解析の実施に不可欠となっている\citep{regev2017human}。
+% However, technical batch effects---systematic differences arising from sample preparation, sequencing depth, and other non-biological factors---confound such integration efforts, making batch correction a fundamental challenge in the field \citep{tran2020benchmark}.
+しかし、技術的バッチ効果---サンプル調製、シーケンシング深度、およびその他の非生物学的要因に起因する系統的な差異---がそのような統合の取り組みを妨げ、バッチ補正を本分野の根本的な課題としている\citep{tran2020benchmark}。
+
+% Correcting batch effects while preserving biologically meaningful gene expression requires jointly optimizing conflicting objectives, and in practice most existing methods fail to balance these.
+生物学的に意味のある遺伝子発現を保存しつつバッチ効果を補正するには、相反する目的を同時に最適化する必要があり、実際にはほとんどの既存手法がこれらのバランスに失敗している。
+% Embedding-based methods such as Harmony \citep{korsunsky2019fast} and FastMNN \citep{haghverdi2018batch} effectively remove batch effects in PCA or latent space but do not produce corrected gene expression profiles, precluding their use for gene-level downstream analyses such as differential expression (DE) testing.
+Harmony\citep{korsunsky2019fast}やFastMNN\citep{haghverdi2018batch}などの埋め込みベースの手法は、PCA空間または潜在空間でバッチ効果を効果的に除去するが、補正された遺伝子発現プロファイルを生成しないため、差次的発現（DE）検定などの遺伝子レベルの下流解析への使用が不可能である。
+% Scanorama \citep{hie2019efficient} can output corrected expression matrices, but the transformed values are optimized for geometric distances rather than individual gene-level interpretation, limiting their suitability for DE analysis.
+Scanorama\citep{hie2019efficient}は補正された発現行列を出力可能であるが、その変換値は個々の遺伝子レベルの解釈よりも幾何学的距離に最適化されており、DE解析への適合性は限定的である。
+% ComBat \citep{johnson2007adjusting} can adjust expression directly, but its parametric model may confound biological and technical variation when batch composition is unbalanced and biological covariates are not explicitly modeled.
+ComBat\citep{johnson2007adjusting}は発現を直接調整できるが、バッチ間の組成が不均衡で生物学的共変量が明示的にモデル化されていない場合、そのパラメトリックモデルは生物学的変動と技術的変動を混同する可能性がある。
+% Deep generative models, including scVI \citep{lopez2018deep}, scANVI \citep{xu2021probabilistic}, and scDisInFact \citep{zhang2024scDisInFact}, can reconstruct corrected expression via decoders but tend to over-correct, erasing condition-associated biological signals alongside batch effects.
+scVI\citep{lopez2018deep}、scANVI\citep{xu2021probabilistic}、scDisInFact\citep{zhang2024scDisInFact}を含む深層生成モデルは、デコーダを介して補正された発現を再構成できるが、過剰補正する傾向があり、バッチ効果とともに条件に関連する生物学的シグナルを消去する。
+% Existing integration benchmarks have evaluated these methods primarily through cell-type marker preservation and integration metrics \citep{luecken2022benchmarking}, confirming their utility for clustering and visualization.
+既存の統合ベンチマークは、主に細胞型マーカーの保存と統合メトリクスを通じてこれらの手法を評価し、クラスタリングおよび可視化における有用性を確認してきた\citep{luecken2022benchmarking}。
+% Recent work has further shown that batch-corrected expression can distort condition-associated signals; empirical benchmarking has recommended avoiding corrected expression for DE analysis and instead modeling batch as a covariate \citep{nguyen2023benchmarking}, consistent with broader concerns about overcorrection raised in integration reviews \citep{argelaguet2021computational}.
+近年の研究は、バッチ補正された発現が条件に関連するシグナルを歪めうることをさらに示した。実証的ベンチマークにより、DE解析には補正された発現を使用することを避け、代わりにバッチを共変量としてモデル化することが推奨されており\citep{nguyen2023benchmarking}、これは統合レビューで提起された過剰補正に関するより広範な懸念とも一致する\citep{argelaguet2021computational}。
+% However, no existing method has been shown to produce corrected gene expression that faithfully preserves these signals, leaving a critical gap for workflows that require gene-level corrected profiles.
+しかし、これらのシグナルを忠実に保存する補正された遺伝子発現を生成できることが示された既存手法は存在せず、遺伝子レベルの補正プロファイルを必要とするワークフローにとって重大なギャップが残されている。
+
+% We reasoned that this fundamental difficulty arises from the joint optimization of conflicting objectives within a single model.
+我々は、この根本的な困難が単一モデル内での相反する目的の同時最適化に起因すると考えた。
+% Knowledge distillation \citep{hinton2015distilling}---where a student network learns to reproduce the outputs of a teacher model---offers a principled way to separate these objectives entirely.
+知識蒸留\citep{hinton2015distilling}---学生ネットワークが教師モデルの出力を再現するよう学習する手法---は、これらの目的を完全に分離する原理的な方法を提供する。
+% If we delegate batch removal to an established teacher method operating in PCA space, and train a decoder independently to reconstruct expression from the frozen batch-corrected embeddings, each objective can be optimized without compromising the other.
+バッチ除去をPCA空間で動作する確立された教師手法に委任し、凍結されたバッチ補正済み埋め込みから発現を再構成するためにデコーダを独立に訓練すれば、各目的を互いに妥協することなく最適化できる。
+
+% Here we present scDistill, a two-phase knowledge distillation framework for single-cell batch correction that prioritizes downstream DE analysis fidelity (Fig.~\ref{fig:overview}a).
+ここで我々は、下流DE解析の忠実度を優先するシングルセルバッチ補正のための二相知識蒸留フレームワークscDistillを提示する（Fig.~\ref{fig:overview}a）。
+% In Phase~1, an established teacher method corrects PCA embeddings to produce batch-free latent targets.
+Phase~1では、確立された教師手法がPCA埋め込みを補正し、バッチフリーの潜在ターゲットを生成する。
+% In Phase~2, an MLP encoder is trained to distill these embeddings directly from gene expression (Phase~2a), and with the encoder frozen, a conditional decoder is trained to reconstruct expression with explicit batch conditioning (Phase~2b).
+Phase~2では、MLPエンコーダが遺伝子発現から直接これらの埋め込みを蒸留するよう訓練され（Phase~2a）、エンコーダを凍結した状態で、条件付きデコーダが明示的なバッチ条件付けにより発現を再構成するよう訓練される（Phase~2b）。
+% Three design principles underpin scDistill: (i)~knowledge distillation from proven methods ensures batch invariance of the latent space; (ii)~the PCA bottleneck between teacher and student filters technical noise while preserving biological signal; and (iii)~strict separation of the encoder (batch-free) and decoder (batch-aware) training objectives prevents the reconstruction loss from corrupting the batch correction.
+scDistillを支える3つの設計原則は以下である：(i)~実績のある手法からの知識蒸留が潜在空間のバッチ不変性を保証する、(ii)~教師と学生の間のPCAボトルネックが生物学的シグナルを保存しつつ技術的ノイズをフィルタリングする、(iii)~エンコーダ（バッチフリー）とデコーダ（バッチ考慮）の訓練目的の厳密な分離が、再構成損失によるバッチ補正の破壊を防止する。
+
+% Through systematic DE benchmarking on simulated data, COVID-19 datasets, and an endothelial aging atlas, we show that existing deep generative models over-correct condition-associated signals, often performing worse than uncorrected data despite preserving cell-type structure.
+シミュレーションデータ、COVID-19データセット、および内皮老化アトラスでの体系的なDEベンチマークを通じ、既存の深層生成モデルが条件に関連するシグナルを過剰補正し、細胞型構造を保持するにもかかわらずしばしば未補正データよりも劣ることを示す。
+% scDistill surpasses uncorrected data in DE detection fidelity, recovering disease- and aging-associated transcriptional programs that are largely erased by existing deep generative methods.
+scDistillはDE検出の忠実度において未補正データを上回り、既存の深層生成手法によってその大半が消去される疾患および老化に関連する転写プログラムを回復する。

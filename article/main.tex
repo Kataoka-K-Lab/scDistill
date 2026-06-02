@@ -1,0 +1,114 @@
+\documentclass[11pt]{article}
+
+% Encoding and fonts
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}
+
+% Layout
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+
+% Math
+\usepackage{amsmath, amssymb, amsfonts}
+
+% Graphics and figures
+\usepackage{graphicx}
+\graphicspath{{figures/main/}}
+\usepackage[labelfont=bf]{caption}
+
+% Tables
+\usepackage{booktabs}
+
+% Colors and links
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks=true, linkcolor=NavyBlue, citecolor=NavyBlue, urlcolor=NavyBlue]{hyperref}
+
+% Citations
+\usepackage[round, sort&compress]{natbib}
+\bibliographystyle{unsrtnat}
+
+% Line numbers (for submission)
+\usepackage{lineno}
+\linenumbers
+
+% Misc
+\usepackage{authblk}
+
+
+% ============================================================
+% Title and Authors
+% ============================================================
+\title{scDistill: knowledge distillation preserves gene-level signal for differential expression analysis in batch-corrected single-cell RNA-seq data}
+
+\author[1]{Yuya Sato}
+\author[2]{Kazuhiro Takara}
+\author[1]{Yuto Nose}
+\author[1]{Hitoshi Iuchi}
+\author[1]{Michiaki Hamada}
+\author[2]{Hiroyasu Kidoya}
+\author[1,3]{Toru Asahi}
+\author[3,4,*]{Kosuke Kataoka}
+\affil[1]{Graduate School of Advanced Science and Engineering, Waseda University, Tokyo, Japan}
+\affil[2]{Faculty of Medical Sciences, University of Fukui, Fukui, Japan}
+\affil[3]{Comprehensive Research Organization, Waseda University, Tokyo, Japan}
+\affil[4]{Institute of Engineering, Tokyo University of Agriculture and Technology, Tokyo, Japan}
+\affil[*]{Corresponding author: kataokak@go.tuat.ac.jp}
+
+\date{}
+
+% ============================================================
+\begin{document}
+
+\maketitle
+
+% Abstract
+\input{abstract}
+
+% Main text
+\input{introduction}
+\input{results}
+\input{discussion}
+
+% Methods
+\input{methods}
+
+% ============================================================
+% Required sections for Nature Methods
+% ============================================================
+
+\section*{Data Availability}
+The Wilk et al.\ COVID-19 PBMC data are openly available from the Gene Expression Omnibus (GSE150728). The Stephenson et al.\ COVID-19 PBMC data are available from the European Genome-phenome Archive (EGAS00001005465) under controlled access, subject to a Data Access Agreement administered by the relevant Data Access Committee.
+Mouse brain endothelial aging datasets were obtained from the Gene Expression Omnibus under accessions GSE115600, GSE129788, GSE133283, GSE143758, GSE147693, GSE161340, GSE168704, GSE169606, GSE188646, GSE207848, GSE222510 and GSE227515 (per-study details in Supplementary Table~2).
+Simulated datasets were generated using scDesign3 with parameters described in the Methods; simulation code is available in the scDistill repository.
+
+\section*{Code Availability}
+scDistill is implemented in Python and is freely available at \url{https://github.com/Kataoka-K-Lab/scDistill} under the MIT license.
+The exact version used in this study (v0.7.0; see Supplementary Table~4) is permanently archived on Zenodo (DOI: 10.5281/zenodo.XXXXXXX --- to be assigned upon acceptance).
+All analysis scripts for reproducing the benchmarks and case studies are included in the repository.
+
+\section*{Ethics}
+This study analysed previously published, publicly archived human and mouse single-cell RNA-seq data and did not generate any new human or animal data.
+The original COVID-19 PBMC studies \citep{stephenson2021single, wilk2020single} obtained informed consent and institutional ethics approval as described in their respective publications.
+All data were obtained from their respective archives (the Gene Expression Omnibus and the European Genome-phenome Archive) and used in accordance with the applicable data-access terms.
+The mouse brain endothelial datasets are previously published, publicly available resources for which no new animal experiments were performed.
+
+\section*{Acknowledgments}
+This work was supported by \textbf{[funding agencies and grant numbers --- to be completed by the authors before submission]}.
+
+\section*{Author Contributions}
+Author roles follow the CRediT taxonomy.
+Y.S.: Conceptualization, Methodology, Software, Validation, Formal analysis, Investigation, Data curation, Visualization, Writing -- original draft.
+K.Ka.: Conceptualization, Supervision, Project administration, Funding acquisition, Writing -- review \& editing.
+K.T.\ and H.K.: Resources, Writing -- review \& editing.
+Y.N., H.I., M.H., and T.A.: Validation, Writing -- review \& editing.
+All authors read and approved the final manuscript.
+
+\section*{Competing Interests}
+The authors declare no competing interests.
+
+% References
+\bibliography{references}
+
+\end{document}

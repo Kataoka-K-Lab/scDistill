@@ -1,0 +1,328 @@
+\documentclass[11pt]{article}
+
+% Encoding and fonts
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}
+
+% Layout
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+
+% Math, graphics, tables
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\graphicspath{{figures/supplementary/}}
+\usepackage[labelfont=bf]{caption}
+\usepackage{booktabs}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks=true, linkcolor=NavyBlue, citecolor=NavyBlue, urlcolor=NavyBlue]{hyperref}
+
+% Number figures/tables with an "S" prefix
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\thetable}{S\arabic{table}}
+
+\title{Supplementary Information\\[4pt]
+\large scDistill: knowledge distillation preserves gene-level signal for differential expression analysis in batch-corrected single-cell RNA-seq data}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent
+This document contains Supplementary Figures~S1--S9 and Supplementary
+Tables~S1--S8. Large machine-readable tables (Supplementary Tables~S1--S3 and S5--S8)
+are provided as separate spreadsheet files; their contents are described by the
+captions below. Supplementary Table~S4 is reproduced in full here.
+
+\clearpage
+% ============================================================
+% SUPPLEMENTARY FIGURES
+% ============================================================
+\section*{Supplementary Figures}
+
+% ---- Supp Fig 1: Scalability ----
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figS1_scalability.pdf}
+    \caption{\textbf{Computational scalability on COVID PBMC subsamples.}
+    Runtime (left, log scale) and peak memory (right) of scDistill, scVI, scANVI,
+    scDisInFact and Harmony measured on subsamples of the integrated COVID PBMC dataset
+    from 10{,}000 to 93{,}748 (full) cells (single measurement per size, 20 training
+    epochs, CPU). Harmony (grey) is the scDistill teacher, shown as a baseline: the gap
+    between the Harmony and scDistill curves is the distillation overhead, so most of
+    scDistill's runtime at scale is the teacher itself. scDistill is among the fastest
+    methods at smaller scales and of comparable runtime near $10^5$ cells, while scANVI is
+    the slowest throughout; peak memory for scDistill is modestly higher than for the other
+    methods (about 30\% above scVI at the largest scale). Memory is peak
+    resident set size (CPU); the measurement environment did not use a GPU.}
+    \label{sfig:scalability}
+\end{figure}
+
+% ---- Supp Fig 2: Simulation extended ----
+\begin{figure}[ht]
+    \centering
+    \textbf{a}\\[2pt]
+    \includegraphics[width=0.92\textwidth]{figS2a_submetrics_heatmap.pdf}\\[6pt]
+    \textbf{b}\hfill\textbf{c}\\[2pt]
+    \includegraphics[width=0.49\textwidth]{figS2b_execution_time.pdf}\hfill
+    \includegraphics[width=0.49\textwidth]{figS2c_integration_sweep.pdf}
+    \caption{\textbf{Extended simulation benchmark.}
+    \textbf{a,}~Individual batch-correction submetrics (iLISI, kBET, graph connectivity,
+    PCR comparison) and biological-conservation submetrics (NMI, ARI, silhouette label,
+    cLISI, isolated labels) for nine methods plus the Raw baseline, averaged across the
+    six simulation scenarios ($n=6$). PCR, principal-component regression.
+    \textbf{b,}~Total execution time (training, correction and evaluation) for nine
+    methods across the six scenarios (single run per method per scenario).
+    \textbf{c,}~Batch Correction (left) and Bio Conservation (right) scores as a function
+    of batch effect strength (biological signal fixed at medium), using grid scenarios
+    with complete method coverage. The DE F1 sweep over both axes is shown in main
+    Fig.~2b.}
+    \label{sfig:sim}
+\end{figure}
+
+% ---- Supp Fig 3: Hyperparameter sensitivity ----
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figS3_hyperparameter_sensitivity.pdf}
+    \caption{\textbf{Hyperparameter sensitivity of scDistill.}
+    DE F1, Batch Correction and Bio Conservation as a function of hidden units
+    (64--512), encoder/decoder layers (1--4), dropout rate (0--0.3) and PCA components
+    (20--100), evaluated on a representative simulation scenario. Dashed lines mark the
+    default value of each hyperparameter. All metrics remain within a narrow band,
+    indicating robustness to architectural choices.}
+    \label{sfig:hyper}
+\end{figure}
+
+% ---- Supp Fig 4: 3x3 grid ----
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figS4_grid_full_results.pdf}
+    \caption{\textbf{Full $3\times3$ batch--biology grid for all teachers.}
+    Covariate DE F1, Batch Correction, Bio Conservation and Total score for scDistill
+    with each of the six teachers across nine combinations of batch effect strength
+    (weak, medium, strong) and biological signal strength (weak, medium, strong).
+    Each cell is a single grid scenario.}
+    \label{sfig:grid}
+\end{figure}
+
+% ---- Supp Fig 5: Teacher x scenario heatmap ----
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.8\textwidth]{figS5_teacher_scenario_heatmap.pdf}
+    \caption{\textbf{Teacher performance across simulation scenarios.}
+    Covariate DE F1, Batch Correction and Bio Conservation for the six teachers across
+    the six named simulation scenarios (S1--S6), shown as heatmaps with per-cell values.
+    Covariate DE F1 is uniformly high for all teachers in scenarios S1--S4 and S6; under
+    the deliberately entangled strong-confounding scenario (S5), DE recovery drops
+    substantially for every teacher (values 0.00--0.51), reflecting an intrinsic limit of
+    the batch--biology trade-off rather than a teacher-specific failure. Batch-mixing
+    strength varies by teacher (LIGER strongest at mean 0.81, FastMNN weakest at 0.66).}
+    \label{sfig:teacher}
+\end{figure}
+
+% ---- Supp Fig 6: COVID extended ----
+\begin{figure}[ht]
+    \centering
+    \textbf{a}\\[2pt]
+    \includegraphics[width=0.95\textwidth]{figS6a_umap_by_condition.pdf}\\[6pt]
+    \textbf{b}\\[2pt]
+    \includegraphics[width=0.95\textwidth]{figS6b_covid_gene_ranks.pdf}\\[6pt]
+    \textbf{c}\hfill\textbf{d}\\[2pt]
+    \includegraphics[width=0.62\textwidth]{figS6c_fp_rate.pdf}\hfill
+    \includegraphics[width=0.36\textwidth]{figS6d_topk_recovery.pdf}
+    \caption{\textbf{Extended COVID-19 case study.}
+    \textbf{a,}~UMAP of the integrated COVID PBMC data for five methods, coloured by
+    condition (COVID vs healthy); preservation of condition structure indicates retained
+    biological signal.
+    \textbf{b,}~Signal strength ($-\log_{10}$ FDR) of known COVID-19 response genes per
+    cell type and method (black bar, median). scDistill matches or exceeds Raw and far
+    exceeds scVI/scANVI/scDisInFact.
+    \textbf{c,}~Null-comparison false positive rate (healthy Wilk vs healthy Stephenson)
+    per cell type and method, using the same canonical source as main Fig.~4a; the
+    ``Average'' bars equal the main-text values (Raw 39.5\%, scDistill 11.1\%, scVI
+    48.6\%, scANVI 49.0\%, scDisInFact 0.5\%).
+    \textbf{d,}~Threshold-free top-$K$ recovery of known COVID-19 genes (mean across five
+    cell types) as a function of the number of top-ranked genes.}
+    \label{sfig:covid}
+\end{figure}
+
+% ---- Supp Fig 7: COVID pathways ----
+\begin{figure}[ht]
+    \centering
+    \textbf{a}\\[2pt]
+    \includegraphics[width=0.95\textwidth]{figS7a_gsea_nes.pdf}\\[6pt]
+    \textbf{b}\\[2pt]
+    \includegraphics[width=0.95\textwidth]{figS7b_pathway_counts.pdf}
+    \caption{\textbf{Extended COVID-19 pathway analysis.}
+    \textbf{a,}~Gene set enrichment analysis (GSEA) normalized enrichment scores (NES)
+    for the 16 literature-curated COVID-19 MSigDB Hallmark gene sets across five cell
+    types and three methods (Raw, scDistill, scVI). Asterisks denote FDR $< 0.25$; grey
+    cells indicate gene sets not enriched in that comparison. The curated set is based on
+    published studies of the host response to SARS-CoV-2 (refs cited in Methods).
+    \textbf{b,}~Number of significant Hallmark gene sets (FDR $< 0.25$) detected per
+    method and cell type. scDistill and Raw detect far more COVID-relevant gene sets than
+    scVI.}
+    \label{sfig:pathways}
+\end{figure}
+
+% ---- Supp Fig 8: Aging supporting analyses ----
+\begin{figure}[ht]
+    \centering
+    \begin{minipage}[t]{0.40\textwidth}\centering \textbf{a}\\[2pt]
+        \includegraphics[width=\linewidth]{figS8a_marker_heatmap.pdf}\end{minipage}\hfill
+    \begin{minipage}[t]{0.58\textwidth}\centering \textbf{b}\\[2pt]
+        \includegraphics[width=\linewidth]{figS8b_forest_extra.pdf}\\[8pt]
+        \textbf{c}\\[2pt]
+        \includegraphics[width=0.86\linewidth]{figS8c_composition.pdf}\\[8pt]
+        \textbf{d}\\[2pt]
+        \includegraphics[width=0.86\linewidth]{figS8d_topk_recovery.pdf}\end{minipage}
+    \caption{\textbf{Endothelial aging atlas (supporting analyses).}
+    \textbf{a,}~Cross-study reproducibility heatmap of all 145 validated aging markers
+    (genes significant in $\geq 2$ studies) across the eleven studies with paired age
+    groups; fill is per-study $\log_2$ fold change (old/young, capped at $\pm 4$), black
+    dots mark adjusted $p < 0.05$.
+    \textbf{b,}~Forest plots for eight additional reproducible aging markers beyond those
+    in main Fig.~5b (per-study pseudobulk DESeq2; error bars $\pm 1.96$ SE; red: adjusted
+    $p < 0.05$).
+    \textbf{c,}~Per-study composition of young and old endothelial cells.
+    \textbf{d,}~Threshold-free top-$K$ recovery of the 145 validated markers as a function
+    of the number of top-ranked genes, for each of the five methods (genes ranked by each
+    method's native statistic). scVI and scANVI rank markers far below the other methods at
+    every $K$, confirming that their loss of aging signal is intrinsic and not a thresholding
+    artifact. Uncorrected Raw ranks the markers comparably to scDistill (slightly above it
+    up to $K\approx 400$), so scDistill's higher thresholded recall over Raw reflects a
+    larger gene-call operating point rather than superior ranking; scDisInFact ranks at or
+    below scDistill at all $K$ despite calling far more genes.}
+    \label{sfig:aging}
+\end{figure}
+
+% ---- Supp Fig 9: NB vs MSE ----
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.8\textwidth]{figS9_nb_vs_mse.pdf}
+    \caption{\textbf{MSE versus Negative Binomial reconstruction loss.}
+    Threshold-free AUROC (top), best Covariate DE F1 (middle) and training runtime
+    (bottom) for scDistill with MSE versus NB reconstruction loss across the six
+    simulation scenarios. Ground truth is the scDesign3 DE-gene labels (400 DE of 2{,}000
+    genes in S1/S6; 600 in S2--S5). The two losses are comparable on average; NB substantially improves DE
+    recovery under strong batch--biology confounding (scenario S5), at a modest incremental
+    runtime cost (the NB loss adds roughly 20--110~s per scenario over MSE at this scale).}
+    \label{sfig:nbmse}
+\end{figure}
+
+\clearpage
+% ============================================================
+% SUPPLEMENTARY TABLES
+% ============================================================
+\section*{Supplementary Tables}
+
+\noindent
+Supplementary Tables~S1--S3 and S5--S8 are large and are provided as separate
+machine-readable spreadsheet files in \texttt{article/supplementary\_tables/};
+their contents are summarized below. Supplementary Table~S4 is reproduced in full
+here.
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{Scalability measurements.} Runtime and peak memory for scDistill, scVI,
+scANVI, scDisInFact and Harmony across dataset sizes (10K to 94K cells; full dataset
+93{,}748 cells), with the computing environment. \emph{(Provided as a separate
+spreadsheet.)}}
+\label{stab:scal}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{Dataset overview.} Simulation scenarios (S1--S6 and the $3\times3$
+grid), COVID-19 studies (Stephenson et al., EGAS00001005465; Wilk et al., GSE150728)
+and the twelve endothelial aging studies, with batch counts, cells per batch, highly
+variable gene counts, and the effect-strength and noise settings used. The aging-study
+sheet lists, per GEO accession, the number of endothelial cells, young/old sample counts,
+donor ages, tissue, strain, sex and platform (44{,}235 endothelial cells total).
+\emph{(Provided as a separate spreadsheet.)}}
+\label{stab:datasets}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{Full simulation benchmark results.} All nine methods $\times$ six
+scenarios $\times$ four primary metrics (Covariate DE F1, Cell-type Marker F1, Batch
+Correction, Bio Conservation) and the individual integration submetrics.
+\emph{(Provided as a separate spreadsheet.)}}
+\label{stab:simfull}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{Hyperparameters and software versions.} Default scDistill
+hyperparameters, settings changed from default for competing methods, and exact
+software/package versions used for all analyses.}
+\label{stab:hyper}
+\small
+\begin{tabular}{lll}
+\toprule
+\textbf{Category} & \textbf{Parameter} & \textbf{Value} \\
+\midrule
+scDistill (encoder) & hidden layers / units & 2 / 128 \\
+                    & latent dimension $d$  & 50 \\
+                    & dropout rate          & 0.1 \\
+                    & batch embedding dim $d_e$ & 10 \\
+scDistill (training)& optimizer / learning rate & Adam / $10^{-3}$ \\
+                    & mini-batch size       & 512 \\
+                    & early-stopping patience / max epochs & 10 / 200 \\
+                    & reconstruction loss   & MSE (default), NB (optional) \\
+                    & default teacher       & Harmony (adaptive $\theta$) \\
+\midrule
+PCA bottleneck      & components            & 50 \\
+DE (default)        & test / FDR            & Wilcoxon rank-sum / BH $< 0.05$ \\
+\midrule
+Software            & Python                & 3.11.13 \\
+                    & scDistill             & 0.7.0 \\
+                    & PyTorch               & 2.9.1 \\
+                    & Scanpy / AnnData      & 1.11.5 / 0.12.7 \\
+                    & scvi-tools            & 1.4.1 \\
+                    & scib-metrics          & 0.5.7 \\
+                    & NumPy / scikit-learn  & 2.3.5 / 1.8.0 \\
+                    & scDesign3 (R)         & 1.7.6 \\
+                    & DESeq2 (R)            & 1.50.2 \\
+                    & harmony (R, FastMNN/teachers) & 1.2.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{$3\times3$ batch--biology grid results.} All teachers $\times$ nine grid
+conditions $\times$ four metrics. \emph{(Provided as a separate spreadsheet.)}}
+\label{stab:grid}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{COVID-19 differential expression results.} Per-cell-type, per-method DE
+gene lists (gene, log$_2$FC, $p$-value, adjusted $p$-value) and the curated set of known
+COVID-19 response genes with literature sources. \emph{(Provided as a separate
+spreadsheet.)}}
+\label{stab:covidde}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{Pathway enrichment results.} Full GO over-representation and MSigDB
+Hallmark GSEA results per method and cell type for the COVID-19 case study.
+\emph{(Provided as a separate spreadsheet.)}}
+\label{stab:pathways}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{Validated aging markers (145 genes).} Gene, number of supporting
+studies ($\geq 2$), direction of change, per-study adjusted $p$-values and per-study
+$\log_2$ fold change, derived from the in-repository cross-study pseudobulk DESeq2
+meta-analysis. \emph{(Provided as a separate spreadsheet.)}}
+\label{stab:aging}
+\end{table}
+
+\end{document}

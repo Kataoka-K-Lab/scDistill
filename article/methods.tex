@@ -1,0 +1,169 @@
+\section*{Methods}
+
+\subsection*{Overview of the scDistill framework}
+
+scDistill is a two-phase knowledge distillation framework for single-cell RNA-seq batch correction (Fig.~\ref{fig:overview}a).
+In Phase~1, an established batch correction method (the ``teacher'') produces batch-corrected embeddings in PCA space.
+In Phase~2, a neural network encoder--decoder pair is trained to reproduce these embeddings from gene expression and reconstruct expression via a reconstruction loss (MSE on log-normalized data by default; Negative Binomial likelihood on raw counts as an alternative).
+The key design principles are: (i)~distillation from proven batch correction methods rather than learning batch removal end-to-end, (ii)~PCA as an information bottleneck that filters technical noise, and (iii)~separation of batch removal (encoder) and expression reconstruction (decoder) objectives.
+
+\subsection*{Data preprocessing}
+
+Given a raw count matrix $\mathbf{X} \in \mathbb{N}^{N \times G}$ with $N$ cells and $G$ genes, we first compute the library size for each cell $i$:
+\begin{equation}
+    l_i = \sum_{g=1}^{G} X_{ig}
+\end{equation}
+We then normalize to a target sum per cell and apply a log transformation:
+\begin{equation}
+    \tilde{X}_{ig} = \ln\!\left(\frac{X_{ig}}{l_i} \times 10^4 + 1\right)
+\end{equation}
+following the standard Scanpy preprocessing pipeline (\texttt{normalize\_total} with target sum $10^4$, followed by \texttt{log1p}).
+This normalized matrix $\tilde{\mathbf{X}}$ serves as input to the encoder.
+
+\subsection*{Phase~1: Teacher-guided batch correction}
+
+PCA is applied to $\tilde{\mathbf{X}}$ to obtain low-dimensional embeddings $\mathbf{Z}_\text{PCA} \in \mathbb{R}^{N \times d}$, where $d = 50$ by default.
+A teacher method then corrects $\mathbf{Z}_\text{PCA}$ for batch effects to produce batch-corrected embeddings $\mathbf{Z}^*$:
+\begin{equation}
+    \mathbf{Z}^* = \text{Teacher}(\mathbf{Z}_\text{PCA}, \mathbf{b})
+\end{equation}
+where $\mathbf{b} \in \{1, \ldots, B\}^N$ denotes batch labels.
+The teacher ensures that $P(\mathbf{Z}^* \mid b = b_1) \approx P(\mathbf{Z}^* \mid b = b_2)$ for all batch pairs.
+This PCA step serves as a critical information bottleneck.
+Biological variation in scRNA-seq data is inherently low-rank: a limited number of cell types and condition effects define the primary axes of variation, whereas technical noise---including dropout, library size variation, and batch-specific artifacts---is distributed across many dimensions.
+By retaining only the top $d$ principal components, PCA preferentially preserves the low-rank biological signal while discarding the high-dimensional technical noise that would otherwise confound end-to-end learning.
+This property ensures that the teacher operates on a representation where batch effects and biological variation can be more cleanly separated than in the full gene expression space.
+
+scDistill supports six teacher methods: Harmony \citep{korsunsky2019fast} (default), ComBat \citep{johnson2007adjusting}, Scanorama \citep{hie2019efficient}, FastMNN \citep{haghverdi2018batch}, LIGER \citep{welch2019single}, and Symphony \citep{kang2021efficient}.
+The default teacher, Harmony, uses an adaptive theta parameter estimated from the PCA centroid distance between batches.
+When a biological covariate (e.g., condition or age) should be preserved during batch correction, Harmony's \texttt{covariate\_key} parameter protects this variation from being removed alongside batch effects.
+
+\subsection*{Phase~2a: Encoder training (distillation)}
+
+The encoder is a multilayer perceptron (MLP) that maps normalized gene expression directly to the batch-corrected latent space:
+\begin{equation}
+    \hat{\mathbf{Z}} = f_\phi(\tilde{\mathbf{X}}) = \text{LayerNorm}\!\left(\text{MLP}_\phi(\tilde{\mathbf{X}})\right)
+\end{equation}
+where the MLP architecture is:
+\begin{equation}
+    \tilde{\mathbf{X}} \xrightarrow{\text{Linear}} \xrightarrow{\text{ReLU}} \xrightarrow{\text{Dropout}} \cdots \xrightarrow{\text{Linear}} \hat{\mathbf{Z}}_\text{raw} \xrightarrow{\text{LayerNorm}} \hat{\mathbf{Z}}
+\end{equation}
+LayerNorm is applied at the output to normalize per-sample embeddings, which is critical for preserving the batch mixing properties of the teacher.
+The encoder is trained to minimize the mean squared error between its output and the teacher embeddings:
+\begin{equation}
+    \mathcal{L}_\text{enc} = \frac{1}{N} \sum_{i=1}^{N} \left\| \hat{\mathbf{z}}_i - \mathbf{z}_i^* \right\|^2
+\end{equation}
+Since $\mathbf{Z}^*$ is batch-invariant by construction, the trained encoder learns a mapping that inherently removes batch effects from the input expression.
+
+\subsection*{Phase~2b: Decoder training (reconstruction)}
+
+With the encoder frozen, a conditional decoder is trained to reconstruct gene expression from the batch-corrected latent space.
+Two reconstruction modes are supported: MSE loss on log-normalized expression (default, used in all experiments reported here) and Negative Binomial (NB) loss on raw counts. Both modes yield comparable DE detection in the simulation benchmark (Supplementary Fig.~9): MSE is marginally better on the easier scenarios while NB recovers more DE signal under strong batch--biology confounding, which justifies offering both options.
+The decoder takes the encoder output $\hat{\mathbf{z}}$ concatenated with a learned batch embedding:
+\begin{equation}
+    \mathbf{z}_\text{cond} = [\hat{\mathbf{z}} \; ; \; \mathbf{e}_b] \quad \text{where} \quad \mathbf{e}_b = \text{Embedding}(b) \in \mathbb{R}^{d_e}
+\end{equation}
+and $d_e = 10$ is the batch embedding dimension.
+The decoder outputs normalized rates $\boldsymbol{\rho}$ via softmax:
+\begin{equation}
+    \boldsymbol{\rho} = \text{softmax}\!\left(\text{MLP}_\psi(\mathbf{z}_\text{cond})\right) \in \Delta^{G-1}
+\end{equation}
+The expected counts are then:
+\begin{equation}
+    \mu_{ig} = l_i \cdot \rho_{ig}
+\end{equation}
+In NB mode, the observed counts are modeled using a Negative Binomial distribution with gene-wise dispersion:
+\begin{equation}
+    X_{ig} \sim \text{NB}(\mu_{ig}, \theta_g)
+\end{equation}
+where $\theta_g$ is a learnable dispersion parameter per gene.
+The decoder is trained by minimizing the NB negative log-likelihood:
+\begin{equation}
+    \mathcal{L}_\text{dec} = -\frac{1}{NG}\sum_{i,g} \left[ \log\Gamma(X_{ig} + \theta_g) - \log\Gamma(\theta_g) - \log\Gamma(X_{ig} + 1) + \theta_g \log\frac{\theta_g}{\theta_g + \mu_{ig}} + X_{ig} \log\frac{\mu_{ig}}{\theta_g + \mu_{ig}} \right]
+\end{equation}
+
+The separation of encoder and decoder training is a key design choice.
+Because the encoder is frozen during decoder training, the decoder learns to reconstruct expression purely from the batch-corrected latent representation.
+Batch-specific information is reintroduced through the batch embedding, allowing the decoder to model technical variation without corrupting the batch-free latent space.
+
+\subsection*{Inference}
+
+At inference time, batch-corrected expression for a new cell is obtained by:
+\begin{equation}
+    \hat{\mathbf{X}}_\text{corrected} = g_\psi\!\left(f_\phi(\tilde{\mathbf{X}}), \mathbf{e}_\text{ref}\right)
+\end{equation}
+where $\mathbf{e}_\text{ref}$ is the embedding of a reference batch.
+In the default MSE mode, the output is in $\ln(\text{CP10K} + 1)$ scale; in NB mode, the output is in count space.
+Both are suitable for downstream differential expression analysis.
+
+\subsection*{Default hyperparameters}
+
+Unless otherwise noted, we used the following default hyperparameters throughout all experiments: 2 hidden layers with 128 units, latent dimension $d = 50$, dropout rate $0.1$, batch embedding dimension $d_e = 10$, learning rate $10^{-3}$ (Adam optimizer), mini-batch size $512$, and early stopping with patience $10$ epochs and a maximum of $200$ epochs per training phase. A complete list of hyperparameters for all methods is provided in Supplementary Table~4.
+
+\subsection*{Differential expression analysis}
+
+\paragraph{Pseudobulk DE (default).}
+Cells are aggregated into pseudobulk profiles per sample within each condition group.
+Throughout, \emph{batch} denotes the unit passed to the teacher as the integration key (study of origin in both case studies), \emph{sample} denotes an individual library/donor used as the pseudobulk replicate, and \emph{condition} denotes the biological grouping tested (COVID-19 vs.\ healthy, or old vs.\ young).
+For each sample $s$ in group $k$ and gene $g$, the pseudobulk expression is:
+\begin{equation}
+    Y_{sg} = \sum_{i \in s} \hat{X}_{\text{corrected},ig}
+\end{equation}
+Samples with fewer than 5 cells are excluded.
+Statistical testing is performed using the Wilcoxon rank-sum test (default) or DESeq2 \citep{love2014moderated}, yielding $\log_2$ fold changes (LFC), $p$-values, and Benjamini--Hochberg adjusted $p$-values (FDR).
+
+\subsection*{Evaluation metrics}
+
+\paragraph{DE detection metrics.}
+For simulation benchmarks with known ground truth DE genes, we computed:
+\emph{Covariate DE F1}: The LFC threshold is determined per experiment using the Youden's J statistic on the ROC curve of $|\text{LFC}|$ values against ground truth DE labels, with a minimum of 0.1.
+Genes with FDR $< 0.05$ and $|\text{LFC}|$ above this optimal threshold are called as DE, and F1 is computed against the ground truth. Because this threshold is selected using the ground-truth labels, F1 is applied identically to all methods and serves as a best-case, method-agnostic operating point for comparison rather than an estimate of prospective performance.
+\emph{Cell-type Marker F1} (FDR $< 0.05$ and $|\text{LFC}| \geq 0.5$) evaluates preservation of cell-type marker genes.
+\emph{Signal-to-noise (S/N) ratio} is defined as the standardized mean difference (Cohen's $d$) between the confidence scores of true DE genes and non-DE genes, $(\mu_{\text{DE}} - \mu_{\text{non-DE}})/\sigma_{\text{pooled}}$, quantifying the discriminative ability of each method. Confidence scores are method-native (probability of DE for scVI/scANVI, gene score for scDisInFact, $1-$FDR for scDistill); the resulting S/N values therefore reflect both discriminative ability and differences in score scale, and absolute values are not directly comparable across methods.
+
+\paragraph{Integration metrics.}
+Batch correction and biological conservation were evaluated using the scib-metrics framework \citep{luecken2022benchmarking}.
+\emph{Batch correction} metrics include iLISI, silhouette batch score, kBET, graph connectivity, and PCR comparison.
+\emph{Biological conservation} metrics include NMI, ARI (k-means clustering), silhouette label score, cLISI, and isolated label scores.
+
+\subsection*{Simulation framework}
+
+Synthetic single-cell RNA-seq data were generated using scDesign3 \citep{song2024scdesign3} with controlled batch effects and biological signals.
+Six primary scenarios were defined: S1~(Balanced), S2~(Multi-covariate), S3~(Imbalanced batches), S4~(Weak confounding), S5~(Strong confounding), and S6~(ZINB noise model).
+Additionally, a $3 \times 3$ grid of batch effect strength (weak, medium, strong) $\times$ biological signal strength (weak, medium, strong) scenarios was used for robustness analysis.
+Each scenario comprised 2--4 batches with $\sim$5,000 cells per batch and $\sim$2,000 highly variable genes.
+The number of ground-truth DE genes differed by scenario (400 of $\sim$2,000 genes in S1 and S6; 600 in S2--S5, reflecting their additional covariate or confounded structure); the full per-scenario batch-effect, biological-signal and confounding settings, and the numeric levels of the weak/medium/strong grid axes, are recorded in the simulation scripts in the repository.
+
+\subsection*{Compared methods}
+
+We compared scDistill against eight methods spanning three categories.
+\emph{Deep generative models}: scVI \citep{lopez2018deep}, scANVI \citep{xu2021probabilistic}, and scDisInFact \citep{zhang2024scDisInFact}, which learn latent representations and can generate corrected expression for DE analysis.
+\emph{Embedding-based methods}: Harmony \citep{korsunsky2019fast}, FastMNN \citep{haghverdi2018batch}, LIGER \citep{welch2019single}, and Symphony \citep{kang2021efficient}, which correct batch effects in embedding space but do not produce corrected gene expression.
+\emph{Graph-based}: BBKNN \citep{polanski2020bbknn}, which constructs a batch-balanced nearest neighbor graph.
+All methods were run with default parameters unless otherwise stated.
+
+\subsection*{COVID-19 case study}
+
+We analyzed peripheral blood mononuclear cell (PBMC) scRNA-seq data from two independent COVID-19 studies \citep{stephenson2021single, wilk2020single} to evaluate DE analysis in a real-world disease context.
+After harmonizing cell type annotations across studies, we performed pseudobulk DE analysis within five major immune cell types (Monocyte, CD8$^+$ T, CD4$^+$ T, B cell, NK cell) comparing COVID-19 patients versus healthy controls.
+False positive rates were assessed using a null comparison: DE testing was performed between healthy donors from the two independent studies (no true biological difference is expected), and the FPR is the percentage of genes called DE by each method's native DE call (for scDistill and Raw, pseudobulk FDR $< 0.05$ and $|\text{LFC}| \geq 0.5$; for the deep generative competitors, each method's native differential-expression routine and its default calling criterion). Reported FPR values are means across the three cell types with balanced healthy-donor representation across the two studies (B, CD4$^+$ T, CD8$^+$ T); Monocyte and NK cells were unbalanced between studies and excluded from this average.
+Gene Ontology (GO) pathway over-representation analysis was performed on the DE gene sets to evaluate recovery of known COVID-19-associated immune pathways, and gene set enrichment analysis (GSEA) against the MSigDB Hallmark collection provided a complementary, threshold-free view (Supplementary Fig.~7).
+DEG recall was computed against a curated set of known COVID-19 response genes assembled from the published literature on the SARS-CoV-2 host response, including foundational single-cell and immunology studies of COVID-19 peripheral blood \citep{blancomelo2020imbalanced, hadjadj2020impaired, delvalle2020inflammatory, silvin2020elevated, gaebler2021evolution, turner2021sars, mehta2020covid, rodrigues2021inflammasomes, karki2021synergism}; a gene was admitted to the set if it was reported as differentially expressed in COVID-19 versus healthy peripheral blood in one or more published studies, with the specific literature source (PubMed identifier) for each curated gene--cell-type pair provided in Supplementary Table~6 (113 gene--cell-type entries: Monocyte 39, CD8$^+$ T 18, CD4$^+$ T 18, B cell 20, NK cell 18). Recall for a cell type was the fraction of its curated genes called DE by a method (FDR $< 0.05$ and $|\text{LFC}| \geq 0.5$, or the method's equivalent native-statistic criterion), and the headline value of 93\% is the mean recall across the five cell types.
+
+\subsection*{Endothelial aging atlas case study}
+
+We integrated mouse brain endothelial cell scRNA-seq datasets from twelve independent GEO studies spanning young and old animals (44{,}235 endothelial cells after quality control and subtype assignment; per-study accessions, cell counts and donor ages in Supplementary Table~2) to evaluate scDistill on a continuous phenotype.
+The same five methods as in the COVID-19 study were compared (Raw, scDistill, scVI, scANVI, scDisInFact).
+Ground-truth aging markers were identified through a reproducible cross-study meta-analysis computed independently per study (so the reference is not derived from any method's batch-corrected expression): cells were aggregated into per-sample pseudobulk profiles, and for each of the eleven studies containing paired young and old samples, differential expression (DESeq2 with design $\sim$ age group, old versus young) was performed independently on per-sample pseudobulk counts; the remaining study (GSE115600) was excluded because it contained no old samples. Genes reaching significance (adjusted $p < 0.05$) in at least two independent studies were defined as validated aging markers (145 genes; 61 supported by $\geq 3$ studies). The full marker list with per-study adjusted $p$-values and mean $\log_2$ fold change is provided in Supplementary Table~8; eight representative markers (Sparc, H2-Q7, Fmo2, Hdac9, Cdh13, Lypd1, Tmem100, Tfrc) are shown as forest plots in Fig.~5b.
+Each method's recall and precision were computed against this marker set; a threshold-free top-$K$ recovery analysis ranked genes by each method's native statistic (DESeq2 adjusted $p$ for Raw; posterior DE probability for scVI and scANVI; gene score for scDisInFact; FDR for scDistill). Gene Set Enrichment Analysis (GSEA) was performed on the scDistill and Raw DE rankings using the GO Biological Process gene set collection (FDR $< 0.25$).
+Because the aging marker set is derived from the same twelve datasets on which the methods are subsequently scored, recovery against it is only partially independent: marker calling uses per-study pseudobulk DESeq2, whereas methods are scored on batch-corrected pooled expression. As an internal control, the uncorrected (Raw) arm is scored by the same per-study DESeq2 statistic family that defined the markers yet does not attain the highest recall, indicating that statistic-family similarity alone does not determine the ranking.
+
+\subsection*{Statistics and reproducibility}
+
+All neural-network training and stochastic data simulation used fixed random seeds to ensure reproducibility; the full software environment is summarized in Supplementary Table~4, and the random seeds are set in the benchmark reproduction scripts in the repository. Differential expression used a two-sided Wilcoxon rank-sum test (or DESeq2) with Benjamini--Hochberg FDR control at $0.05$. GO over-representation analysis used FDR $< 0.05$; GSEA significance used FDR $< 0.25$, the Broad Institute GSEA default for hypothesis generation, applied identically to the COVID-19 (Supplementary Fig.~7) and aging (Fig.~5d) GSEA analyses. No statistical method was used to predetermine sample size, and no data were excluded other than the per-sample minimum-cell threshold ($\geq 5$ cells) for pseudobulk aggregation. Simulation scenarios were generated once per configuration with a fixed seed; reported metrics are single-run values per scenario unless otherwise stated. Randomization and blinding are not applicable to these computational benchmarks, as all methods were applied to identical fixed inputs and evaluated by automated, deterministic metrics; because metrics are computed once per scenario rather than across independent simulation replicates, the reported single-run values should be interpreted as point estimates without replicate-based variability.
+
+\subsection*{Software availability}
+
+scDistill is implemented in Python using PyTorch \citep{paszke2019pytorch}, with native integration into the Scanpy \citep{wolf2018scanpy} and AnnData \citep{virshup2024anndata} ecosystem. Integration metrics used scib-metrics \citep{luecken2022benchmarking}, and competing methods were run via their reference implementations (scVI/scANVI through scvi-tools; Harmony, FastMNN, LIGER, Symphony, BBKNN, ComBat, Scanorama through their published packages). Exact package versions are listed in Supplementary Table~4.
+The package is installable via PyPI (\texttt{pip install scdistill}) and includes comprehensive documentation, a quickstart tutorial notebook, simulation scenarios for method validation, and benchmark reproduction scripts.
+Source code is available at \url{https://github.com/Kataoka-K-Lab/scDistill} under the MIT license.

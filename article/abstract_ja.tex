@@ -1,0 +1,16 @@
+\begin{abstract}
+% Batch effect correction is a fundamental challenge in single-cell RNA-seq analysis.
+バッチ効果補正は、シングルセルRNA-seq解析における根本的な課題である。
+% Because batch effects and biological variation are entangled in gene expression space, removing the former while preserving the latter is extremely difficult.
+バッチ効果と生物学的変動は遺伝子発現空間において絡み合っているため、後者を保存しつつ前者を除去することは極めて困難である。
+% Existing deep generative models tend to over-correct, erasing condition-associated signals, while embedding-based methods produce no corrected gene expression for downstream differential expression (DE) analysis.
+既存の深層生成モデルは過剰補正する傾向があり、条件に関連するシグナルを消去してしまう一方で、埋め込みベースの手法は下流の差次的発現（DE）解析のための補正された遺伝子発現を生成しない。
+% Here we present scDistill, a knowledge distillation framework that decomposes this trade-off into two independent tasks.
+本研究では、このトレードオフを2つの独立したタスクに分解する知識蒸留フレームワークであるscDistillを提示する。
+% First, a neural network learns to reproduce the batch-corrected low-dimensional output of an established correction method directly from raw expression.
+まず、ニューラルネットワークが、確立された補正手法によるバッチ補正済みの低次元出力を、生の発現から直接再現するよう学習する。
+% Then, with this representation fixed, a decoder reconstructs full gene expression, recovering the biological information that low-dimensional space cannot retain---free from the distortion caused by jointly optimizing for batch correction and expression fidelity.
+次に、この表現を固定したうえで、デコーダが全遺伝子発現を再構成し、低次元空間が保持できない生物学的情報を回復する---バッチ補正と発現の忠実度を同時に最適化することに起因する歪みから解放されるのである。
+% Across benchmarks spanning simulated ground truth, disease perturbation (COVID-19), and continuous phenotype variation (brain vascular endothelial aging), scDistill recovers biologically important DE genes and pathways that existing batch-corrected expression methods frequently miss.
+シミュレーションによるグラウンドトゥルース、疾患による摂動（COVID-19）、および連続的な表現型変動（脳血管内皮の老化）にわたるベンチマークにおいて、scDistillは、既存のバッチ補正発現手法がしばしば見逃す生物学的に重要なDE遺伝子およびパスウェイを回復する。
+\end{abstract}

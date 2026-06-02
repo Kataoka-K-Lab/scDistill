@@ -1,0 +1,271 @@
+\begin{thebibliography}{33}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Tanay and Regev(2017)]{tanay2017scaling}
+Amos Tanay and Aviv Regev.
+\newblock Scaling single-cell genomics from phenomenology to mechanism.
+\newblock \emph{Nature}, 541\penalty0 (7637):\penalty0 331--338, 2017.
+
+\bibitem[Regev et~al.(2017)Regev, Teichmann, Lander, Amit, Benoist, Birney,
+  Bodenmiller, Campbell, Carninci, Clatworthy, et~al.]{regev2017human}
+Aviv Regev, Sarah~A Teichmann, Eric~S Lander, Ido Amit, Christophe Benoist,
+  Ewan Birney, Bernd Bodenmiller, Peter Campbell, Piero Carninci, Menna
+  Clatworthy, et~al.
+\newblock The {Human Cell Atlas}.
+\newblock \emph{eLife}, 6:\penalty0 e27041, 2017.
+
+\bibitem[Tran et~al.(2020)Tran, Ang, Chevrier, Zhang, Lee, Goh, and
+  Chen]{tran2020benchmark}
+Hoa Thi~Nhu Tran, Kok~Siong Ang, Marion Chevrier, Xiaomeng Zhang, Nicole
+  Yee~Shin Lee, Michelle Goh, and Jinmiao Chen.
+\newblock A benchmark of batch-effect correction methods for single-cell {RNA}
+  sequencing data.
+\newblock \emph{Genome Biology}, 21\penalty0 (1):\penalty0 12, 2020.
+
+\bibitem[Korsunsky et~al.(2019)Korsunsky, Millard, Fan, Slowikowski, Zhang,
+  Wei, Baglaenko, Brenner, Loh, and Raychaudhuri]{korsunsky2019fast}
+Ilya Korsunsky, Nghia Millard, Jean Fan, Kamil Slowikowski, Fan Zhang, Kevin
+  Wei, Yuriy Baglaenko, Michael Brenner, Po-ru Loh, and Soumya Raychaudhuri.
+\newblock Fast, sensitive and accurate integration of single-cell data with
+  {Harmony}.
+\newblock \emph{Nature Methods}, 16\penalty0 (12):\penalty0 1289--1296, 2019.
+
+\bibitem[Haghverdi et~al.(2018)Haghverdi, Lun, Morgan, and
+  Marioni]{haghverdi2018batch}
+Laleh Haghverdi, Aaron~TL Lun, Michael~D Morgan, and John~C Marioni.
+\newblock Batch effects in single-cell {RNA}-sequencing data are corrected by
+  matching mutual nearest neighbors.
+\newblock \emph{Nature Biotechnology}, 36\penalty0 (5):\penalty0 421--427,
+  2018.
+
+\bibitem[Hie et~al.(2019)Hie, Bryson, and Berger]{hie2019efficient}
+Brian Hie, Bryan Bryson, and Bonnie Berger.
+\newblock Efficient integration of heterogeneous single-cell transcriptomes
+  using {Scanorama}.
+\newblock \emph{Nature Biotechnology}, 37\penalty0 (6):\penalty0 685--691,
+  2019.
+
+\bibitem[Johnson et~al.(2007)Johnson, Li, and Rabinovic]{johnson2007adjusting}
+W~Evan Johnson, Cheng Li, and Ariel Rabinovic.
+\newblock Adjusting batch effects in microarray expression data using empirical
+  {Bayes} methods.
+\newblock \emph{Biostatistics}, 8\penalty0 (1):\penalty0 118--127, 2007.
+
+\bibitem[Lopez et~al.(2018)Lopez, Regier, Cole, Jordan, and
+  Yosef]{lopez2018deep}
+Romain Lopez, Jeffrey Regier, Michael~B Cole, Michael~I Jordan, and Nir Yosef.
+\newblock Deep generative modeling for single-cell transcriptomics.
+\newblock \emph{Nature Methods}, 15\penalty0 (12):\penalty0 1053--1058, 2018.
+
+\bibitem[Xu et~al.(2021)Xu, Lopez, Mehlman, Regier, Jordan, and
+  Yosef]{xu2021probabilistic}
+Chenling Xu, Romain Lopez, Edouard Mehlman, Jeffrey Regier, Michael~I Jordan,
+  and Nir Yosef.
+\newblock Probabilistic harmonization and annotation of single-cell
+  transcriptomics data with deep generative models.
+\newblock \emph{Molecular Systems Biology}, 17\penalty0 (1):\penalty0 e9620,
+  2021.
+
+\bibitem[Zhang et~al.(2024)Zhang, Zhao, Bindra, Qiu, and
+  Zhang]{zhang2024scDisInFact}
+Ziqi Zhang, Xinye Zhao, Mehak Bindra, Peng Qiu, and Xiuwei Zhang.
+\newblock {scDisInFact}: disentangled learning for integration and prediction
+  of multi-batch multi-condition single-cell {RNA}-sequencing data.
+\newblock \emph{Nature Communications}, 15\penalty0 (1):\penalty0 912, 2024.
+\newblock \doi{10.1038/s41467-024-45227-w}.
+
+\bibitem[Luecken et~al.(2022)Luecken, B{\"u}ttner, Chaichoompu, Danese,
+  Interlandi, M{\"u}ller, Strobl, Zappia, Dugas, K{\"u}hnel,
+  et~al.]{luecken2022benchmarking}
+Malte~D Luecken, Maren B{\"u}ttner, Kridsadakorn Chaichoompu, Anna Danese,
+  Marta Interlandi, Michaela~F M{\"u}ller, Daniel~C Strobl, Luke Zappia, Martin
+  Dugas, Mark K{\"u}hnel, et~al.
+\newblock Benchmarking atlas-level data integration in single-cell genomics.
+\newblock \emph{Nature Methods}, 19\penalty0 (1):\penalty0 41--50, 2022.
+
+\bibitem[Nguyen et~al.(2023)Nguyen, Baik, Yoon, Park, and
+  Nam]{nguyen2023benchmarking}
+Hai C~T Nguyen, Bukyung Baik, Sora Yoon, Taesung Park, and Dougu Nam.
+\newblock Benchmarking integration of single-cell differential expression.
+\newblock \emph{Nature Communications}, 14\penalty0 (1):\penalty0 1570, 2023.
+
+\bibitem[Argelaguet et~al.(2021)Argelaguet, Cuomo, Stegle, and
+  Marioni]{argelaguet2021computational}
+Ricard Argelaguet, Anna S~E Cuomo, Oliver Stegle, and John~C Marioni.
+\newblock Computational principles and challenges in single-cell data
+  integration.
+\newblock \emph{Nature Biotechnology}, 39\penalty0 (10):\penalty0 1202--1215,
+  2021.
+
+\bibitem[Hinton et~al.(2015)Hinton, Vinyals, and Dean]{hinton2015distilling}
+Geoffrey Hinton, Oriol Vinyals, and Jeff Dean.
+\newblock Distilling the knowledge in a neural network.
+\newblock \emph{arXiv preprint arXiv:1503.02531}, 2015.
+
+\bibitem[Stephenson et~al.(2021)Stephenson, Reynolds, Botting, Calero-Nieto,
+  Morgan, Tuong, Bach, Sungnak, Worlock, Yoshida, et~al.]{stephenson2021single}
+Emily Stephenson, Gary Reynolds, Rachel~A Botting, Fernando~J Calero-Nieto,
+  Michael~D Morgan, Zewen~Kelvin Tuong, Karsten Bach, Waradon Sungnak, Kaylee~B
+  Worlock, Masahiro Yoshida, et~al.
+\newblock Single-cell multi-omics analysis of the immune response in
+  {COVID-19}.
+\newblock \emph{Nature Medicine}, 27\penalty0 (5):\penalty0 904--916, 2021.
+
+\bibitem[Wilk et~al.(2020)Wilk, Rustagi, Zhao, Roque, Mart{\'\i}nez-Col{\'o}n,
+  McKechnie, Ivison, Ranganath, Vergara, Hollis, et~al.]{wilk2020single}
+Aaron~J Wilk, Arjun Rustagi, Nancy~Q Zhao, Jonasel Roque, Giovanny~J
+  Mart{\'\i}nez-Col{\'o}n, Julia~L McKechnie, Geoffrey~T Ivison, Thanmayi
+  Ranganath, Rosemary Vergara, Taylor Hollis, et~al.
+\newblock A single-cell atlas of the peripheral immune response in patients
+  with severe {COVID-19}.
+\newblock \emph{Nature Medicine}, 26\penalty0 (7):\penalty0 1070--1076, 2020.
+
+\bibitem[Blanco-Melo et~al.(2020)Blanco-Melo, Nilsson-Payant, Liu, Uhl,
+  Hoagland, M{\o}ller, Jordan, Oishi, Panis, Sachs,
+  et~al.]{blancomelo2020imbalanced}
+Daniel Blanco-Melo, Benjamin~E Nilsson-Payant, Wen-Chun Liu, Skyler Uhl, Daisy
+  Hoagland, Rasmus M{\o}ller, Tristan~X Jordan, Kohei Oishi, Maryline Panis,
+  David Sachs, et~al.
+\newblock Imbalanced host response to {SARS-CoV-2} drives development of
+  {COVID-19}.
+\newblock \emph{Cell}, 181\penalty0 (5):\penalty0 1036--1045, 2020.
+
+\bibitem[Hadjadj et~al.(2020)Hadjadj, Yatim, Barnabei, Corneau, Boussier,
+  Smith, P{\'e}r{\'e}, Charbit, Bondet, Chenevier-Gobeaux,
+  et~al.]{hadjadj2020impaired}
+J{\'e}r{\^o}me Hadjadj, Nader Yatim, Laura Barnabei, Aur{\'e}lien Corneau,
+  J{\'e}r{\'e}mie Boussier, Nikaia Smith, H{\'e}l{\`e}ne P{\'e}r{\'e}, Bruno
+  Charbit, Vincent Bondet, Camille Chenevier-Gobeaux, et~al.
+\newblock Impaired type {I} interferon activity and inflammatory responses in
+  severe {COVID-19} patients.
+\newblock \emph{Science}, 369\penalty0 (6504):\penalty0 718--724, 2020.
+
+\bibitem[Del~Valle et~al.(2020)Del~Valle, Kim-Schulze, Huang, Beckmann,
+  Nirenberg, Wang, Lavin, Swartz, Madduri, Stock,
+  et~al.]{delvalle2020inflammatory}
+Diane~Marie Del~Valle, Seunghee Kim-Schulze, Hsin-Hui Huang, Noam~D Beckmann,
+  Sharon Nirenberg, Bo~Wang, Yonit Lavin, Talia~H Swartz, Deepu Madduri, Aryeh
+  Stock, et~al.
+\newblock An inflammatory cytokine signature predicts {COVID-19} severity and
+  survival.
+\newblock \emph{Nature Medicine}, 26\penalty0 (10):\penalty0 1636--1643, 2020.
+
+\bibitem[Silvin et~al.(2020)Silvin, Chapuis, Dunsmore, Goubet, Dubuisson,
+  Derosa, Almire, Henon, Kosmider, Droin, et~al.]{silvin2020elevated}
+Aymeric Silvin, Nicolas Chapuis, Garett Dunsmore, Anne-Ga{\"e}lle Goubet,
+  Agathe Dubuisson, Lisa Derosa, Carole Almire, C{\'e}line Henon, Olivier
+  Kosmider, Nathalie Droin, et~al.
+\newblock Elevated calprotectin and abnormal myeloid cell subsets discriminate
+  severe from mild {COVID-19}.
+\newblock \emph{Cell}, 182\penalty0 (6):\penalty0 1401--1418, 2020.
+
+\bibitem[Mehta et~al.(2020)Mehta, McAuley, Brown, Sanchez, Tattersall, and
+  Manson]{mehta2020covid}
+Puja Mehta, Daniel~F McAuley, Michael Brown, Emilie Sanchez, Rachel~S
+  Tattersall, and Jessica~J Manson.
+\newblock {COVID-19}: consider cytokine storm syndromes and immunosuppression.
+\newblock \emph{The Lancet}, 395\penalty0 (10229):\penalty0 1033--1034, 2020.
+
+\bibitem[Karki et~al.(2021)Karki, Sharma, Tuladhar, Williams, Zalduondo, Samir,
+  Zheng, Sundaram, Banoth, Malireddi, et~al.]{karki2021synergism}
+Rajendra Karki, Bhesh~Raj Sharma, Shraddha Tuladhar, Evan~Peter Williams,
+  Lillian Zalduondo, Parimal Samir, Min Zheng, Balamurugan Sundaram, Balaji
+  Banoth, R~K~Subbarao Malireddi, et~al.
+\newblock Synergism of {TNF}-$\alpha$ and {IFN}-$\gamma$ triggers inflammatory
+  cell death, tissue damage, and mortality in {SARS-CoV-2} infection and
+  cytokine shock syndromes.
+\newblock \emph{Cell}, 184\penalty0 (1):\penalty0 149--168, 2021.
+
+\bibitem[Welch et~al.(2019)Welch, Kozareva, Ferreira, Vanderburg, Martin, and
+  Macosko]{welch2019single}
+Joshua~D Welch, Velina Kozareva, Ashley Ferreira, Charles Vanderburg, Carly
+  Martin, and Evan~Z Macosko.
+\newblock Single-cell multi-omic integration compares and contrasts features of
+  brain cell identity.
+\newblock \emph{Cell}, 177\penalty0 (7):\penalty0 1873--1887, 2019.
+
+\bibitem[Kang et~al.(2021)Kang, Nathan, Weinand, Zhang, Millard, Rumker, Moody,
+  Korsunsky, and Raychaudhuri]{kang2021efficient}
+Joyce~B Kang, Aparna Nathan, Kathryn Weinand, Fan Zhang, Nghia Millard, Laurie
+  Rumker, D~Branch Moody, Ilya Korsunsky, and Soumya Raychaudhuri.
+\newblock Efficient and precise single-cell reference atlas mapping with
+  {Symphony}.
+\newblock \emph{Nature Communications}, 12\penalty0 (1):\penalty0 5890, 2021.
+
+\bibitem[Love et~al.(2014)Love, Huber, and Anders]{love2014moderated}
+Michael~I Love, Wolfgang Huber, and Simon Anders.
+\newblock Moderated estimation of fold change and dispersion for {RNA}-seq data
+  with {DESeq2}.
+\newblock \emph{Genome Biology}, 15\penalty0 (12):\penalty0 550, 2014.
+
+\bibitem[Song et~al.(2024)Song, Wang, Yan, Liu, Sun, and Li]{song2024scdesign3}
+Dongyuan Song, Qingyang Wang, Guanao Yan, Tianyang Liu, Tianyi Sun, and
+  Jingyi~Jessica Li.
+\newblock {scDesign3} generates realistic in silico data for multimodal
+  single-cell and spatial omics.
+\newblock \emph{Nature Biotechnology}, 42\penalty0 (2):\penalty0 247--252,
+  2024.
+
+\bibitem[Pola{\'n}ski et~al.(2020)Pola{\'n}ski, Young, Miao, Meyer, Teichmann,
+  and Park]{polanski2020bbknn}
+Krzysztof Pola{\'n}ski, Matthew~D Young, Zhichao Miao, Kerstin~B Meyer, Sarah~A
+  Teichmann, and Jong-Eun Park.
+\newblock {BBKNN}: fast batch alignment of single cell transcriptomes.
+\newblock \emph{Bioinformatics}, 36\penalty0 (3):\penalty0 964--965, 2020.
+
+\bibitem[Gaebler et~al.(2021)Gaebler, Wang, Lorenzi, Muecksch, Finkin,
+  Tokuyama, Cho, Jankovic, Schaefer-Babajew, Oliveira,
+  et~al.]{gaebler2021evolution}
+Christian Gaebler, Zijun Wang, Julio C~C Lorenzi, Frauke Muecksch, Shlomo
+  Finkin, Minami Tokuyama, Alice Cho, Mila Jankovic, Dennis Schaefer-Babajew,
+  Thiago~Y Oliveira, et~al.
+\newblock Evolution of antibody immunity to {SARS-CoV-2}.
+\newblock \emph{Nature}, 591\penalty0 (7851):\penalty0 639--644, 2021.
+
+\bibitem[Turner et~al.(2021)Turner, Kim, Kalaidina, Goss, Rauseo, Schmitz,
+  Hansen, Haile, Klebert, Pusic, et~al.]{turner2021sars}
+Jackson~S Turner, Wooseob Kim, Elizaveta Kalaidina, Charles~W Goss, Adriana~M
+  Rauseo, Aaron~J Schmitz, Lena Hansen, Alem Haile, Michael~K Klebert, Iskra
+  Pusic, et~al.
+\newblock {SARS-CoV-2} infection induces long-lived bone marrow plasma cells in
+  humans.
+\newblock \emph{Nature}, 595\penalty0 (7867):\penalty0 421--425, 2021.
+
+\bibitem[Rodrigues et~al.(2021)Rodrigues, de~S{\'a}~Kelen~M, Ishimoto, Becerra,
+  Oliveira, Almeida, Gon{\c{c}}alves, Perucello, Andrade, Castro,
+  et~al.]{rodrigues2021inflammasomes}
+Tamara~S Rodrigues, de~S{\'a}~Kelen~M, Adriene~Y Ishimoto, Amanda Becerra,
+  Samuel Oliveira, Leticia Almeida, Augusto~V Gon{\c{c}}alves, Debora~B
+  Perucello, Warrison~A Andrade, Rodrigo Castro, et~al.
+\newblock Inflammasomes are activated in response to {SARS-CoV-2} infection and
+  are associated with {COVID-19} severity in patients.
+\newblock \emph{Journal of Experimental Medicine}, 218\penalty0 (3):\penalty0
+  e20201707, 2021.
+
+\bibitem[Paszke et~al.(2019)Paszke, Gross, Massa, Lerer, Bradbury, Chanan,
+  Killeen, Lin, Gimelshein, Antiga, et~al.]{paszke2019pytorch}
+Adam Paszke, Sam Gross, Francisco Massa, Adam Lerer, James Bradbury, Gregory
+  Chanan, Trevor Killeen, Zeming Lin, Natalia Gimelshein, Luca Antiga, et~al.
+\newblock {PyTorch}: an imperative style, high-performance deep learning
+  library.
+\newblock \emph{Advances in Neural Information Processing Systems}, 32, 2019.
+
+\bibitem[Wolf et~al.(2018)Wolf, Angerer, and Theis]{wolf2018scanpy}
+F~Alexander Wolf, Philipp Angerer, and Fabian~J Theis.
+\newblock {SCANPY}: large-scale single-cell gene expression data analysis.
+\newblock \emph{Genome Biology}, 19\penalty0 (1):\penalty0 15, 2018.
+
+\bibitem[Virshup et~al.(2024)Virshup, Rybakov, Theis, Angerer, and
+  Wolf]{virshup2024anndata}
+Isaac Virshup, Sergei Rybakov, Fabian~J Theis, Philipp Angerer, and F~Alexander
+  Wolf.
+\newblock anndata: Access and store annotated data matrices.
+\newblock \emph{Journal of Open Source Software}, 9\penalty0 (101):\penalty0
+  4371, 2024.
+\newblock \doi{10.21105/joss.04371}.
+
+\end{thebibliography}

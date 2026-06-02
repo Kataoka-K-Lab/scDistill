@@ -1,0 +1,263 @@
+\section*{Results}
+
+\subsection*{scDistill: a knowledge distillation framework for single-cell batch correction}
+
+% scDistill employs a two-phase architecture to decouple batch correction from expression reconstruction (Fig.~\ref{fig:overview}a).
+scDistillは、バッチ補正と発現再構成を分離するための二相アーキテクチャを採用する（Fig.~\ref{fig:overview}a）。
+% In Phase~1, raw counts are normalized and projected into PCA space, where an established batch correction method (the ``teacher''; Harmony by default) produces batch-corrected embeddings $\mathbf{Z}^*$.
+Phase~1では、生のカウントが正規化されPCA空間に射影され、そこで確立されたバッチ補正手法（「教師」；デフォルトではHarmony）がバッチ補正済み埋め込み$\mathbf{Z}^*$を生成する。
+% In Phase~2a, a neural network encoder is trained via knowledge distillation to reproduce $\mathbf{Z}^*$ directly from gene expression, learning a batch-free mapping without requiring explicit batch labels at inference.
+Phase~2aでは、ニューラルネットワークエンコーダが知識蒸留を介して遺伝子発現から直接$\mathbf{Z}^*$を再現するよう訓練され、推論時に明示的なバッチラベルを必要としないバッチフリーの写像を学習する。
+% In Phase~2b, with the encoder frozen, a conditional decoder with learned batch embeddings is trained to reconstruct expression, with support for mean squared error (MSE) or Negative Binomial (NB) likelihood.
+Phase~2bでは、エンコーダを凍結した状態で、学習されたバッチ埋め込みを持つ条件付きデコーダが、平均二乗誤差（MSE）またはNegative Binomial（NB）尤度をサポートして発現を再構成するよう訓練される。
+% This separation ensures that the encoder's batch-free latent space is never compromised by reconstruction pressure, while the decoder can model batch-specific technical variation through its conditioning mechanism.
+この分離により、エンコーダのバッチフリー潜在空間が再構成の圧力によって決して損なわれないことが保証され、一方でデコーダはその条件付けメカニズムを通じてバッチ固有の技術的変動をモデル化できる。
+
+% scDistill's computational cost is comparable to other deep generative methods: on COVID PBMC subsamples from 10{,}000 to 93{,}748 cells, scDistill was among the fastest at smaller scales and of similar runtime to scVI and scDisInFact near $10^5$ cells, while scANVI was consistently the slowest; peak memory was comparable across methods (Fig.~\ref{fig:overview}b). Because batch correction is delegated to a teacher, most of scDistill's cost at scale is the teacher itself, while the distillation network adds only a small overhead (Supplementary Fig.~1 and Supplementary Table~8).
+scDistillの計算コストは他の深層生成手法と同等である：10{,}000から93{,}748細胞のCOVID PBMCサブサンプルにおいて、scDistillは小規模では最速の部類に入り、$10^5$細胞付近ではscVIおよびscDisInFactと同程度の実行時間であったのに対し、scANVIは一貫して最も遅かった；ピークメモリは手法間で同等であった（Fig.~\ref{fig:overview}b）。バッチ補正は教師に委ねられるため、スケール時のscDistillのコストの大半は教師自身であり、蒸留ネットワークはわずかなオーバーヘッドを加えるのみである（Supplementary Fig.~1およびSupplementary Table~8）。
+
+\subsection*{scDistill achieves superior differential expression detection in simulated data}
+
+% To systematically evaluate DE analysis performance, we generated synthetic scRNA-seq data using scDesign3 across six scenarios with known ground truth DE genes (Methods; dataset specifications in Supplementary Table~1).
+DE解析性能を体系的に評価するため、既知の真のDE遺伝子を持つ6つのシナリオにわたりscDesign3を用いて合成scRNA-seqデータを生成した（Methods；データセット仕様はSupplementary Table~1）。
+% We compared scDistill against eight batch correction methods spanning deep generative models (scVI, scANVI, scDisInFact), embedding-based methods (Harmony, FastMNN, LIGER, Symphony), and graph-based methods (BBKNN).
+scDistillを、深層生成モデル（scVI、scANVI、scDisInFact）、埋め込みベースの手法（Harmony、FastMNN、LIGER、Symphony）、およびグラフベースの手法（BBKNN）にまたがる8つのバッチ補正手法と比較した。
+
+% All methods that produce corrected expression---scVI, scANVI, scDisInFact, and scDistill---preserved cell-type marker detection comparably to Raw data, and embedding-based methods maintained high biological conservation scores (Fig.~\ref{fig:simulation}a, right panels; individual submetric scores in Supplementary Fig.~2a and Supplementary Table~3).
+補正された発現を生成するすべての手法---scVI、scANVI、scDisInFact、およびscDistill---は、Rawデータと同等に細胞型マーカー検出を保持し、埋め込みベースの手法は高い生物学的保存スコアを維持した（Fig.~\ref{fig:simulation}a、右パネル；個別のサブメトリクススコアはSupplementary Fig.~2aおよびSupplementary Table~3）。
+% However, Covariate DE F1 scores revealed a starkly different picture: scVI and scANVI frequently fell below the uncorrected baseline across scenarios, indicating that their batch correction erases the condition-associated variation needed for downstream DE analysis despite preserving cell-type structure.
+しかし、Covariate DE F1スコアは著しく異なる像を明らかにした：scVIとscANVIはシナリオ全体で頻繁に未補正のベースラインを下回り、細胞型構造を保持するにもかかわらず、それらのバッチ補正が下流DE解析に必要な条件関連の変動を消去していることを示した。
+% scDisInFact showed moderate but inconsistent DE performance.
+scDisInFactは中程度だが一貫性のないDE性能を示した。
+% Only scDistill consistently surpassed Raw across all six scenarios, demonstrating that the distillation approach removes batch effects while preserving---and even enhancing---the detection of condition-associated biological signals.
+scDistillのみが全6シナリオで一貫してRawを上回り、蒸留アプローチがバッチ効果を除去しつつ、条件関連の生物学的シグナルの検出を保存し---さらには強化する---ことを実証した。
+% Embedding-based methods (Harmony, FastMNN, LIGER, Symphony, BBKNN) do not produce corrected gene expression and were evaluated only on integration metrics.
+埋め込みベースの手法（Harmony、FastMNN、LIGER、Symphony、BBKNN）は補正された遺伝子発現を生成せず、統合メトリクスのみで評価された。
+
+% We further examined the robustness of each method by varying batch effect strength and biological signal strength independently (Fig.~\ref{fig:simulation}b).
+バッチ効果の強度と生物学的シグナルの強度を独立に変化させることにより、各手法のロバスト性をさらに調べた（Fig.~\ref{fig:simulation}b）。
+% With biological signal fixed at medium and batch effect strength increasing from weak to strong, scDistill maintained high DE F1 scores, whereas scVI, scANVI, and scDisInFact degraded substantially.
+生物学的シグナルを中程度に固定しバッチ効果の強度を弱から強に増加させた場合、scDistillは高いDE F1スコアを維持したのに対し、scVI、scANVI、およびscDisInFactは大幅に劣化した。
+% Conversely, with batch effect fixed at medium and biological signal strength varying, scDistill showed stable high performance across all conditions.
+逆に、バッチ効果を中程度に固定し生物学的シグナルの強度を変化させた場合、scDistillはすべての条件で安定した高い性能を示した。
+% These results demonstrate that scDistill's distillation-based approach is inherently more robust to the batch--biology trade-off than joint optimization strategies.
+これらの結果は、scDistillの蒸留ベースのアプローチが同時最適化戦略よりもバッチ--生物学のトレードオフに対して本質的にロバストであることを実証する。
+% A hyperparameter sensitivity analysis further confirmed this robustness: scDistill achieved DE F1 scores between 0.84 and 0.93 across wide ranges of hidden units (64--512), encoder--decoder layers (1--4), dropout rates (0.0--0.3), and PCA dimensions (20--100), with the default configuration (128 hidden units, 2 layers, dropout 0.1, 50 PCA components) performing among the best while remaining within this narrow band across all settings (Supplementary Fig.~3 and Supplementary Table~2).
+ハイパーパラメータ感度分析はこのロバスト性をさらに確認した：scDistillは隠れユニット（64--512）、エンコーダ--デコーダ層（1--4）、ドロップアウト率（0.0--0.3）、およびPCA次元（20--100）の広い範囲にわたり0.84から0.93のDE F1スコアを達成し、デフォルト構成（128隠れユニット、2層、ドロップアウト0.1、50 PCA成分）が最良の部類の性能を示しつつ、すべての設定にわたりこの狭い帯域内にとどまった（Supplementary Fig.~3およびSupplementary Table~2）。
+
+% To understand why scDistill achieves better DE detection, we analyzed the distributions of confidence scores for true DE genes versus non-DE genes (Fig.~\ref{fig:simulation}c).
+scDistillがなぜより良いDE検出を達成するかを理解するため、真のDE遺伝子と非DE遺伝子の信頼度スコアの分布を分析した（Fig.~\ref{fig:simulation}c）。
+% scDistill exhibited the clearest separation between these two distributions, with true DE genes concentrated at high confidence scores and non-DE genes near zero.
+scDistillはこれら2つの分布間の最も明確な分離を示し、真のDE遺伝子は高い信頼度スコアに集中し、非DE遺伝子はゼロ付近にあった。
+% scVI and scANVI showed substantial overlap between the distributions, explaining their high false positive rates.
+scVIとscANVIは分布間の大きな重複を示し、それらの高い偽陽性率を説明する。
+% scDisInFact showed a degenerate distribution concentrated near zero for both classes.
+scDisInFactは両クラスともにゼロ付近に集中した縮退した分布を示した。
+% Quantitatively, scDistill achieved the highest signal-to-noise (S/N) ratio of 3.27, compared to 2.88 for scVI, 2.58 for scANVI, and 1.47 for scDisInFact (Fig.~\ref{fig:simulation}d). The S/N ratio is the standardized mean difference between the confidence scores of true DE and non-DE genes; because each method reports its own native confidence score, these values reflect both discriminative ability and method-specific score scales (Methods).
+定量的に、scDistillはscVIの2.88、scANVIの2.58、scDisInFactの1.47と比較して、最も高い信号対雑音（S/N）比3.27を達成した（Fig.~\ref{fig:simulation}d）。S/N比は真のDE遺伝子と非DE遺伝子の信頼度スコア間の標準化された平均差であり、各手法が独自のネイティブな信頼度スコアを報告するため、これらの値は識別能力と手法固有のスコアスケールの両方を反映する（Methods）。
+
+\subsection*{Teacher selection influences batch correction but preserves DE performance}
+
+% A distinctive feature of scDistill is its modular teacher--student architecture, which allows any batch correction method to serve as the teacher.
+scDistillの特徴的な機能は、そのモジュラーな教師--学生アーキテクチャであり、任意のバッチ補正手法を教師として使用することを可能にする。
+% To evaluate the impact of teacher selection, we performed an ablation study across six teachers: Harmony, ComBat, Scanorama, FastMNN, Symphony, and LIGER (Fig.~\ref{fig:ablation}a; per-scenario breakdown in Supplementary Figs.~4 and 5).
+教師選択の影響を評価するため、6つの教師にわたるアブレーション研究を実施した：Harmony、ComBat、Scanorama、FastMNN、Symphony、およびLIGER（Fig.~\ref{fig:ablation}a；シナリオ別の内訳はSupplementary Figs.~4および5）。
+
+% All teachers yielded generally high biological conservation scores across the six simulation scenarios, indicating that the distillation framework preserves cell-type structure regardless of teacher choice.
+すべての教師が6つのシミュレーションシナリオにわたり概して高い生物学的保存スコアをもたらし、蒸留フレームワークが教師の選択に関係なく細胞型構造を保存することを示した。
+% Batch correction performance varied by teacher, with LIGER achieving the strongest batch mixing (mean score 0.81) and FastMNN the weakest (0.66), while the remaining teachers fell in between (0.69--0.74).
+バッチ補正性能は教師によって異なり、LIGERが最も強いバッチ混合（平均スコア0.81）を達成し、FastMNNが最も弱く（0.66）、残りの教師はその中間（0.69--0.74）に位置した。
+% Covariate DE F1 scores were uniformly high across teachers in scenarios S1--S4 and S6, demonstrating that the distillation mechanism is not overly sensitive to teacher choice; under the deliberately entangled strong-confounding scenario (S5), DE recovery dropped for every teacher (Supplementary Fig.~5), reflecting an intrinsic limit of the batch--biology trade-off rather than a teacher-specific failure.
+Covariate DE F1スコアはシナリオS1--S4およびS6において教師間で一様に高く、蒸留メカニズムが教師の選択に過度に敏感でないことを実証した；意図的に交絡させた強交絡シナリオ（S5）では、すべての教師でDE回復が低下し（Supplementary Fig.~5）、これは教師固有の失敗ではなくバッチ--生物学のトレードオフの本質的な限界を反映している。
+
+% We examined how batch effect strength and biological signal strength influenced performance for each teacher (Fig.~\ref{fig:ablation}b,c).
+バッチ効果の強度と生物学的シグナルの強度が各教師の性能にどのように影響するかを調べた（Fig.~\ref{fig:ablation}b,c）。
+% Under increasing batch effect strength, most teachers maintained stable DE F1 scores, although batch correction scores decreased for some teachers under strong batch effects.
+バッチ効果の強度が増加する条件下で、ほとんどの教師は安定したDE F1スコアを維持したが、強いバッチ効果下では一部の教師でバッチ補正スコアが低下した。
+% Under varying biological signal strength, all teachers showed increasing DE F1 with stronger biological signal, as expected, with bio conservation remaining stable.
+生物学的シグナルの強度を変化させた条件下で、すべての教師は予想通りより強い生物学的シグナルに伴いDE F1の増加を示し、生物学的保存は安定したままであった。
+% Full results across all $3 \times 3$ grid conditions are provided in Supplementary Fig.~4 and Supplementary Table~4.
+すべての$3 \times 3$グリッド条件にわたる完全な結果はSupplementary Fig.~4およびSupplementary Table~4に提供されている。
+
+% In terms of computational cost, Harmony was the fastest teacher at 66 seconds, followed by Symphony (102~s), ComBat (104~s), Scanorama (105~s), FastMNN (139~s), and LIGER (186~s) (Fig.~\ref{fig:ablation}d).
+計算コストの点では、Harmonyが66秒で最速の教師であり、Symphony（102~s）、ComBat（104~s）、Scanorama（105~s）、FastMNN（139~s）、LIGER（186~s）が続いた（Fig.~\ref{fig:ablation}d）。
+% Based on its combination of speed, broad applicability, and consistently strong performance, we recommend Harmony as the default teacher, while noting that the modular design allows users to substitute alternative methods appropriate for their data.
+速度、幅広い適用性、および一貫して強力な性能の組み合わせに基づき、Harmonyをデフォルトの教師として推奨するが、モジュラー設計によりユーザーが自身のデータに適した代替手法を代用できることにも留意する。
+
+\subsection*{scDistill detects biologically relevant DE genes in COVID-19 PBMC data}
+
+% To validate scDistill in a real-world disease context, we analyzed PBMC scRNA-seq data from two independent COVID-19 studies \citep{stephenson2021single, wilk2020single}, integrating data across studies and performing DE analysis between COVID-19 patients and healthy controls (per-cell-type DE results in Supplementary Table~5).
+実世界の疾患コンテキストでscDistillを検証するため、2つの独立したCOVID-19研究\citep{stephenson2021single, wilk2020single}からのPBMC scRNA-seqデータを解析し、研究間でデータを統合しCOVID-19患者と健常対照者間でDE解析を実施した（細胞型ごとのDE結果はSupplementary Table~5）。
+
+% To quantify reproducibility, we measured the false positive rate (FPR) in a null comparison of healthy donors across the two studies (Methods). scDistill achieved an FPR of 11.1\%, substantially lower than scVI (48.6\%), scANVI (49.0\%), and uncorrected raw data (39.5\%) (Fig.~\ref{fig:covid}a; per-cell-type breakdown in Supplementary Fig.~6c).
+再現性を定量化するため、2つの研究間での健常ドナーのヌル比較における偽陽性率（FPR）を測定した（Methods）。scDistillは11.1\%のFPRを達成し、scVI（48.6\%）、scANVI（49.0\%）、および未補正のrawデータ（39.5\%）よりも大幅に低かった（Fig.~\ref{fig:covid}a；細胞型ごとの内訳はSupplementary Fig.~6c）。
+% scDisInFact achieved the lowest FPR (0.5\%), but at the cost of extremely low sensitivity, as detailed below.
+scDisInFactは最低のFPR（0.5\%）を達成したが、以下に詳述するように極めて低い感度を犠牲にしていた。
+% The near-50\% false positive rates for scVI and scANVI indicate that approximately half of their detected DE genes cannot be reproduced across independent studies, underscoring the severity of over-correction artifacts in these methods.
+scVIとscANVIのほぼ50\%の偽陽性率は、それらの検出されたDE遺伝子の約半数が独立した研究間で再現できないことを示し、これらの手法における過剰補正アーチファクトの深刻さを強調する。
+
+% We assessed whether detected DE genes captured known COVID-19 biology through Gene Ontology pathway enrichment analysis (Fig.~\ref{fig:covid}b; extended results in Supplementary Fig.~7 and Supplementary Table~7).
+検出されたDE遺伝子が既知のCOVID-19生物学を捉えているかどうかを、Gene Ontologyパスウェイ濃縮解析を通じて評価した（Fig.~\ref{fig:covid}b；拡張結果はSupplementary Fig.~7およびSupplementary Table~7）。
+% scDistill recovered all expected COVID-19-associated pathways, including defense response to virus, type I interferon signaling, cytokine-mediated signaling, humoral immune response, and B cell mediated immunity; uncorrected Raw data recovered the same pathways except B cell mediated immunity---pathways repeatedly implicated in the host response to SARS-CoV-2 \citep{blancomelo2020imbalanced, hadjadj2020impaired, delvalle2020inflammatory, silvin2020elevated, mehta2020covid, karki2021synergism}.
+scDistillは、ウイルスに対する防御応答、I型インターフェロンシグナル伝達、サイトカイン媒介シグナル伝達、液性免疫応答、およびB細胞媒介免疫を含む、期待されるすべてのCOVID-19関連パスウェイを回復した；未補正のRawデータはB細胞媒介免疫を除く同じパスウェイを回復した---これらはSARS-CoV-2に対する宿主応答に繰り返し関与しているとされるパスウェイである\citep{blancomelo2020imbalanced, hadjadj2020impaired, delvalle2020inflammatory, silvin2020elevated, mehta2020covid, karki2021synergism}。
+% In striking contrast, scVI and scANVI failed to detect most of these pathways, indicating that over-correction erased genuine disease-driven transcriptional programs.
+際立った対照として、scVIとscANVIはこれらのパスウェイの大部分を検出できず、過剰補正が真の疾患駆動性転写プログラムを消去したことを示した。
+
+% UMAP visualizations confirmed that all correction methods achieved reasonable batch integration while preserving cell-type structure (Fig.~\ref{fig:covid}c; condition-coloured views and additional analyses in Supplementary Fig.~6).
+UMAP可視化により、すべての補正手法が細胞型構造を保存しつつ妥当なバッチ統合を達成したことが確認された（Fig.~\ref{fig:covid}c；条件で色分けしたビューおよび追加解析はSupplementary Fig.~6）。
+% The upper panels show cell-type coloring, revealing clear separation of immune cell populations across all methods.
+上段パネルは細胞型の色分けを示し、すべての手法にわたる免疫細胞集団の明確な分離を明らかにする。
+% The lower panels show study-of-origin coloring, demonstrating that batch effects visible in Raw data were effectively removed by all correction methods.
+下段パネルは由来研究の色分けを示し、Rawデータで確認できるバッチ効果がすべての補正手法により効果的に除去されたことを実証する。
+
+% We evaluated the recall of known DE genes for each major immune cell type (Fig.~\ref{fig:covid}d; threshold-free top-$K$ recovery in Supplementary Fig.~6d).
+各主要免疫細胞型における既知DE遺伝子の再現率を評価した（Fig.~\ref{fig:covid}d；閾値なしのtop-$K$回復はSupplementary Fig.~6d）。
+% scDistill achieved a mean recall of 93\% across the five cell types, with 100\% recall in CD8$^+$ T cells and CD4$^+$ T cells, and high recall in Monocytes (82\%), B cells (95\%), and NK cells (89\%).
+scDistillは5つの細胞型にわたり平均93\%の再現率を達成し、CD8$^+$ T細胞およびCD4$^+$ T細胞で100\%の再現率、単球（82\%）、B細胞（95\%）、およびNK細胞（89\%）で高い再現率を示した。
+% This substantially exceeded Raw data (80\%), scVI (23\%), scANVI (16\%), and scDisInFact (58\%).
+これはRawデータ（80\%）、scVI（23\%）、scANVI（16\%）、およびscDisInFact（58\%）を大幅に上回った。
+% The near-complete failure of scVI and scANVI to recover known DE genes, particularly in B cells (0\% for both methods) and NK cells (0\% for both), highlights the practical consequences of over-correction for biological discovery.
+scVIとscANVIが既知DE遺伝子を回復することにほぼ完全に失敗したこと、特にB細胞（両手法とも0\%）およびNK細胞（両手法とも0\%）での失敗は、過剰補正が生物学的発見に及ぼす実践的な影響を浮き彫りにする。
+
+\subsection*{scDistill recovers aging-associated transcriptional changes that deep generative models erase}
+
+% To test scDistill on a subtle, continuous phenotype, we integrated mouse brain endothelial-cell scRNA-seq data from twelve independent aging studies (44{,}235 endothelial cells; per-study GEO accessions, cell counts, donor ages and young/old composition in Supplementary Table~1 and Supplementary Fig.~8c).
+微妙で連続的な表現型でscDistillを検証するため、12の独立した老化研究からのマウス脳内皮細胞scRNA-seqデータを統合した（44{,}235内皮細胞；研究ごとのGEOアクセッション、細胞数、ドナー年齢、および若齢/老齢の構成はSupplementary Table~1およびSupplementary Fig.~8c）。
+% Unlike the discrete COVID-19 comparison, aging-associated transcriptional changes are gradual and heterogeneous, providing a stringent test of whether batch correction preserves weak biological signal.
+離散的なCOVID-19比較とは異なり、老化関連の転写変化は緩やかで不均一であり、バッチ補正が弱い生物学的シグナルを保存するかどうかの厳格なテストを提供する。
+% We compared the same five methods used in the COVID-19 study (Raw, scDistill, scVI, scANVI and scDisInFact).
+COVID-19研究で使用したものと同じ5つの手法（Raw、scDistill、scVI、scANVI、およびscDisInFact）を比較した。
+
+% We established a ground-truth set of aging markers entirely from in-repository data by cross-study meta-analysis: pseudobulk differential expression (DESeq2, old versus young) was computed independently in each of the eleven studies with paired age groups, and genes significant (adjusted $p < 0.05$) in at least two studies were defined as validated aging markers (145 genes; 61 supported by $\geq 3$ studies; Methods and Supplementary Table~6).
+研究横断的メタ分析により、老化マーカーの真の正解セットをリポジトリ内データのみから確立した：擬似バルク差次的発現（DESeq2、老齢対若齢）を、ペアの年齢群を持つ11研究のそれぞれで独立に計算し、少なくとも2研究で有意（調整済み$p < 0.05$）であった遺伝子を検証済み老化マーカーとして定義した（145遺伝子；61遺伝子は$\geq 3$研究で支持；MethodsおよびSupplementary Table~6）。
+% Forest plots for eight representative markers (Sparc, H2-Q7, Fmo2, Hdac9, Cdh13, Lypd1, Tmem100, Tfrc) confirmed consistent, reproducible differential expression across independent studies (Fig.~\ref{fig:aging}b; the full cross-study reproducibility heatmap and additional markers in Supplementary Fig.~8a,b).
+8つの代表的マーカー（Sparc、H2-Q7、Fmo2、Hdac9、Cdh13、Lypd1、Tmem100、Tfrc）のフォレストプロットは、独立した研究にわたる一貫した再現可能な差次的発現を確認した（Fig.~\ref{fig:aging}b；完全な研究横断的再現性ヒートマップおよび追加マーカーはSupplementary Fig.~8a,b）。
+
+% UMAP visualizations revealed clear study-specific structure in uncorrected data that all four correction methods removed (Fig.~\ref{fig:aging}a).
+UMAP可視化は、4つすべての補正手法が除去した、未補正データにおける明確な研究固有の構造を明らかにした（Fig.~\ref{fig:aging}a）。
+% However, scVI, scANVI and scDisInFact also collapsed the young/old separation, whereas scDistill integrated studies while retaining visible age structure.
+しかし、scVI、scANVI、およびscDisInFactは若齢/老齢の分離も潰したのに対し、scDistillは可視的な年齢構造を保持しつつ研究を統合した。
+
+% This difference was decisive for recovering aging markers (Fig.~\ref{fig:aging}c).
+この違いは老化マーカーの回復にとって決定的であった（Fig.~\ref{fig:aging}c）。
+% scVI and scANVI recovered \emph{none} of the validated markers (0 of 145), and threshold-free top-$K$ analysis confirmed that both rank aging markers far below uncorrected data even before any significance cutoff (Supplementary Fig.~8d), showing that their aggressive correction erases the continuous aging signal rather than merely failing a threshold.
+scVIとscANVIは検証済みマーカーを\emph{一つも}回復せず（145中0）、閾値なしのtop-$K$分析は、いかなる有意性カットオフより前であっても両者が老化マーカーを未補正データよりはるかに低くランク付けすることを確認し（Supplementary Fig.~8d）、それらの積極的な補正が単に閾値を満たさないのではなく連続的な老化シグナルを消去していることを示した。
+% scDistill recovered 57\% of the $\geq 2$-study markers (83 of 145) and 66\% of the high-confidence $\geq 3$-study markers (40 of 61), in both cases recovering substantially more validated markers than uncorrected Raw data (35\% and 46\%); because Raw called far fewer genes overall (108 versus 466), it attained higher precision against this high-confidence marker subset (47\% versus 18\%) but missed most reproducible aging markers, whereas scDistill's correction increased sensitivity to the continuous aging signal, as in the simulation and COVID-19 benchmarks.
+scDistillは$\geq 2$研究のマーカーの57\%（145中83）および高信頼度の$\geq 3$研究のマーカーの66\%（61中40）を回復し、いずれの場合も未補正のRawデータ（35\%および46\%）よりも大幅に多くの検証済みマーカーを回復した；Rawは全体としてはるかに少ない遺伝子しか検出しなかったため（108対466）、この高信頼度マーカーサブセットに対してはより高い精度（47\%対18\%）を達成したが、再現可能な老化マーカーの大部分を見逃しており、一方でscDistillの補正はシミュレーションおよびCOVID-19のベンチマークと同様に連続的な老化シグナルに対する感度を高めた。
+% scDisInFact recovered more markers in absolute terms (73\% and 89\%), but only by calling 1{,}615 genes differentially expressed---3.5-fold more than scDistill's 466---yielding a precision of just 6.6\% against the marker set versus 18\% for scDistill (Fig.~\ref{fig:aging}c).
+scDisInFactは絶対数ではより多くのマーカーを回復した（73\%および89\%）が、それは1{,}615遺伝子を差次的発現として検出することによってのみであり---scDistillの466の3.5倍---マーカーセットに対する精度はscDistillの18\%に対しわずか6.6\%にとどまった（Fig.~\ref{fig:aging}c）。
+% Consistent with this, the threshold-free top-$K$ ranking shows scDisInFact does not rank markers above scDistill at any $K$ (Supplementary Fig.~8d), confirming that its apparent recall advantage stems from calling far more genes rather than from superior ranking---i.e.\ indiscriminate over-detection rather than specific signal recovery.
+これと一致して、閾値なしのtop-$K$ランキングは、scDisInFactがいかなる$K$においてもscDistillより上位にマーカーをランク付けしないことを示し（Supplementary Fig.~8d）、その見かけ上の再現率の優位性が優れたランク付けではなくはるかに多くの遺伝子を検出することに由来すること---すなわち特異的なシグナル回復ではなく無差別な過剰検出---を確認した。
+
+% Gene Set Enrichment Analysis against the GO Biological Process collection showed that scDistill detected hallmarks of vascular aging more strongly than uncorrected data, including immunosenescence (T cell activation, regulation of natural killer cell mediated cytotoxicity, antigen-receptor signalling), mitochondrial dysfunction (oxidative phosphorylation, electron transport chain, mitochondrial translation) and impaired proteostasis (cytoplasmic translation, protein insertion into the ER membrane); several immune programs reached significance only with scDistill (Fig.~\ref{fig:aging}d).
+GO Biological Processコレクションに対するGene Set Enrichment Analysisは、scDistillが、免疫老化（T細胞活性化、ナチュラルキラー細胞媒介細胞傷害の制御、抗原受容体シグナル伝達）、ミトコンドリア機能障害（酸化的リン酸化、電子伝達鎖、ミトコンドリア翻訳）、およびタンパク質恒常性の障害（細胞質翻訳、ER膜へのタンパク質挿入）を含む血管老化のホールマークを未補正データより強く検出したことを示した；いくつかの免疫プログラムはscDistillでのみ有意に達した（Fig.~\ref{fig:aging}d）。
+% Having erased the underlying DE signal, scVI and scANVI did not recover these processes.
+基盤となるDEシグナルを消去していたため、scVIとscANVIはこれらのプロセスを回復しなかった。
+
+% ============================================================
+% Figure labels
+% ============================================================
+
+\begin{figure}[p]
+    \centering
+    \textbf{a}\\[1pt]
+    \includegraphics[trim=0 480 0 52, clip, width=0.95\textwidth]{fig1_overview.pdf}\\[10pt]
+    \textbf{b}\\[1pt]
+    \includegraphics[width=0.82\textwidth]{fig1b_scalability.pdf}
+    \caption{\textbf{Overview of scDistill.}
+    % \textbf{a,}~Architecture of the two-phase knowledge distillation framework. In Phase~1, PCA embeddings are corrected by a teacher method. In Phase~2, an encoder is trained to distill the teacher's batch-corrected embeddings (2a), and a decoder is trained with frozen encoder to reconstruct expression with batch conditioning (2b). At inference, batch-corrected expression is obtained by decoding with a reference batch embedding.
+    \textbf{a,}~二相知識蒸留フレームワークのアーキテクチャ。Phase~1では、PCA埋め込みが教師手法により補正される。Phase~2では、エンコーダが教師のバッチ補正済み埋め込みを蒸留するよう訓練され（2a）、凍結されたエンコーダを用いてデコーダがバッチ条件付けにより発現を再構成するよう訓練される（2b）。推論時には、参照バッチ埋め込みを用いたデコーディングによりバッチ補正済み発現が得られる。
+    % \textbf{b,}~Runtime (left, log scale) and peak memory (right) of scDistill, scVI, scANVI and scDisInFact on COVID PBMC subsamples from 10{,}000 to 93{,}748 (full) cells (single measurement per size, 20 training epochs, CPU). scDistill is among the fastest methods at smaller scales and of comparable cost near $10^5$ cells, while scANVI is the slowest throughout; peak memory is comparable across methods. The teacher's contribution to scDistill's cost (Harmony baseline) is shown in Supplementary Fig.~1.
+    \textbf{b,}~10{,}000から93{,}748（全細胞）細胞のCOVID PBMCサブサンプルにおけるscDistill、scVI、scANVI、およびscDisInFactの実行時間（左、対数スケール）およびピークメモリ（右）（サイズごとに単一測定、20訓練エポック、CPU）。scDistillは小規模では最速の部類の手法であり、$10^5$細胞付近では同等のコストであるのに対し、scANVIは終始最も遅い；ピークメモリは手法間で同等である。scDistillのコストに対する教師の寄与（Harmonyベースライン）はSupplementary Fig.~1に示す。}
+    \label{fig:overview}
+\end{figure}
+
+\begin{figure}[p]
+    \centering
+    \textbf{a}\\[1pt]
+    \includegraphics[width=\textwidth]{fig2a_dotplot.pdf}\\[8pt]
+    \begin{minipage}[t]{0.40\textwidth}\centering \textbf{b}\\[1pt]
+        \includegraphics[width=\linewidth]{fig2b_sweep.pdf}\end{minipage}\hfill
+    \begin{minipage}[t]{0.33\textwidth}\centering \textbf{c}\\[1pt]
+        \includegraphics[width=\linewidth]{fig2c_density.pdf}\end{minipage}\hfill
+    \begin{minipage}[t]{0.24\textwidth}\centering \textbf{d}\\[1pt]
+        \includegraphics[width=\linewidth]{fig2d_snr.pdf}\end{minipage}
+    \caption{\textbf{Benchmarking on simulated data with known ground truth.}
+    % \textbf{a,}~Performance comparison across nine methods (scDistill and eight competitors) and six simulation scenarios for four metrics: Covariate DE F1, Cell-type Marker F1, Batch Correction, and Bio Conservation. Each point is one of the six scenarios ($n=6$); dashed lines indicate the raw-data baseline. Colours encode scenarios.
+    \textbf{a,}~9手法（scDistillおよび8つの競合手法）と6シミュレーションシナリオにわたる4つのメトリクスの性能比較：Covariate DE F1、Cell-type Marker F1、Batch Correction、およびBio Conservation。各点は6シナリオのうちの1つ（$n=6$）；破線はrawデータのベースラインを示す。色はシナリオをエンコードする。
+    % \textbf{b,}~DE F1 scores under varying batch effect strength (left; biological signal fixed at medium) and biological signal strength (right; batch effect fixed at medium); colours encode methods.
+    \textbf{b,}~バッチ効果の強度を変化させた場合（左；生物学的シグナルは中程度に固定）および生物学的シグナルの強度を変化させた場合（右；バッチ効果は中程度に固定）のDE F1スコア；色は手法をエンコードする。
+    % \textbf{c,}~Distributions of confidence scores for true DE genes (red) versus non-DE genes (grey) for each deep generative method and scDistill. Confidence scores are method-native (probability of DE for scVI/scANVI, gene score for scDisInFact, $1-$FDR for scDistill) and are not directly comparable in absolute scale across methods.
+    \textbf{c,}~各深層生成手法およびscDistillにおける真のDE遺伝子（赤）と非DE遺伝子（灰色）の信頼度スコアの分布。信頼度スコアは手法ネイティブ（scVI/scANVIではDEの確率、scDisInFactでは遺伝子スコア、scDistillでは$1-$FDR）であり、手法間で絶対スケールにおいて直接比較できない。
+    % \textbf{d,}~Signal-to-noise (S/N) ratio (standardized mean difference between true-DE and non-DE confidence scores) quantifying discriminative ability for DE detection.
+    \textbf{d,}~DE検出の識別能力を定量化する信号対雑音（S/N）比（真のDEと非DEの信頼度スコア間の標準化された平均差）。}
+    \label{fig:simulation}
+\end{figure}
+
+\begin{figure}[p]
+    \centering
+    \textbf{a}\\[1pt]
+    \includegraphics[width=\textwidth]{fig3a_teacher.pdf}\\[8pt]
+    \begin{minipage}[t]{0.49\textwidth}\centering \textbf{b}\\[1pt]
+        \includegraphics[width=\linewidth]{fig3b_grid_batch.pdf}\end{minipage}\hfill
+    \begin{minipage}[t]{0.49\textwidth}\centering \textbf{c}\\[1pt]
+        \includegraphics[width=\linewidth]{fig3c_grid_bio.pdf}\end{minipage}\\[8pt]
+    \textbf{d}\\[1pt]
+    \includegraphics[width=0.62\textwidth]{fig3d_exectime.pdf}
+    \caption{\textbf{Ablation study: impact of teacher selection.}
+    % \textbf{a,}~Performance of scDistill with six different teachers across the six simulation scenarios for three metrics (Covariate DE F1, Batch Correction, Bio Conservation). Each point is one scenario; colours encode scenarios.
+    \textbf{a,}~6つの異なる教師を用いたscDistillの、6シミュレーションシナリオにわたる3つのメトリクス（Covariate DE F1、Batch Correction、Bio Conservation）の性能。各点は1シナリオ；色はシナリオをエンコードする。
+    % \textbf{b,}~Impact of batch effect strength on batch correction, bio conservation, and DE F1 (biological signal fixed at medium); colours encode teachers.
+    \textbf{b,}~バッチ効果の強度がバッチ補正、生物学的保存、およびDE F1に与える影響（生物学的シグナルは中程度に固定）；色は教師をエンコードする。
+    % \textbf{c,}~Impact of biological signal strength (batch effect fixed at medium); colours encode teachers.
+    \textbf{c,}~生物学的シグナルの強度の影響（バッチ効果は中程度に固定）；色は教師をエンコードする。
+    % \textbf{d,}~Execution time for each teacher method (mean $\pm$ s.d.\ across the six simulation scenarios).
+    \textbf{d,}~各教師手法の実行時間（6シミュレーションシナリオにわたる平均$\pm$標準偏差）。}
+    \label{fig:ablation}
+\end{figure}
+
+\begin{figure}[p]
+    \centering
+    \begin{minipage}[t]{0.34\textwidth}\centering \textbf{a}\\[1pt]
+        \includegraphics[width=\linewidth]{fig4a_fpr.pdf}\end{minipage}\hfill
+    \begin{minipage}[t]{0.63\textwidth}\centering \textbf{b}\\[1pt]
+        \includegraphics[width=\linewidth]{fig4b_go.pdf}\end{minipage}\\[8pt]
+    \textbf{c}\\[1pt]
+    \includegraphics[width=\textwidth]{fig4c_umap.pdf}\\[8pt]
+    \textbf{d}\\[1pt]
+    \includegraphics[width=0.85\textwidth]{fig4d_recall.pdf}
+    \caption{\textbf{Real-world benchmarking: COVID-19 PBMC case study.}
+    % \textbf{a,}~False positive rate (FPR) of DE genes for each method, defined as the fraction of DE calls in a null healthy-vs-healthy comparison between the two studies (not COVID-vs-healthy sensitivity); bars are the mean across three balanced cell types (B, CD4$^+$ T, CD8$^+$ T) and error bars denote standard error ($n=3$). Per-cell-type values are in Supplementary Fig.~6c.
+    \textbf{a,}~各手法のDE遺伝子の偽陽性率（FPR）。2つの研究間の健常対健常のヌル比較におけるDE検出の割合として定義される（COVID対健常の感度ではない）；バーは3つのバランスの取れた細胞型（B、CD4$^+$ T、CD8$^+$ T）にわたる平均で、エラーバーは標準誤差を示す（$n=3$）。細胞型ごとの値はSupplementary Fig.~6c。
+    % \textbf{b,}~GO pathway enrichment analysis for a representative set of COVID-19-associated immune pathways (dot size: gene count; colour: $-\log_{10}$(FDR), capped at 15; over-representation analysis, FDR $< 0.05$); complementary Hallmark gene-set enrichment (GSEA) across all cell types is in Supplementary Fig.~7.
+    \textbf{b,}~代表的なCOVID-19関連免疫パスウェイのセットに対するGOパスウェイ濃縮解析（ドットサイズ：遺伝子数；色：$-\log_{10}$(FDR)、15で上限）；過剰代表解析、FDR $< 0.05$）；全細胞型にわたる補完的なHallmark遺伝子セット濃縮（GSEA）はSupplementary Fig.~7。
+    % \textbf{c,}~UMAP visualizations colored by cell type (top) and study of origin (bottom).
+    \textbf{c,}~細胞型（上段）および由来研究（下段）で色分けされたUMAP可視化。
+    % \textbf{d,}~Recall of known COVID-19 response genes per cell type (colour intensity: recall percentage; fractions: detected/total known DE genes). The headline 93\% is the mean recall across the five cell types.
+    \textbf{d,}~細胞型ごとの既知COVID-19応答遺伝子の再現率（色の濃さ：再現率のパーセンテージ；分数：検出数/既知DE遺伝子総数）。見出しの93\%は5つの細胞型にわたる平均再現率である。}
+    \label{fig:covid}
+\end{figure}
+
+\begin{figure}[p]
+    \centering
+    \textbf{a}\\[1pt]
+    \includegraphics[width=\textwidth]{fig5a_umap.pdf}\\[6pt]
+    \textbf{b}\\[1pt]
+    \includegraphics[width=0.96\textwidth]{fig5b_forest.pdf}\\[6pt]
+    \begin{minipage}[t]{0.60\textwidth}\centering \textbf{c}\\[1pt]
+        \includegraphics[width=\linewidth]{fig5c_overlap.pdf}\end{minipage}\hfill
+    \begin{minipage}[t]{0.38\textwidth}\centering \textbf{d}\\[1pt]
+        \includegraphics[width=\linewidth]{fig5d_gsea.pdf}\end{minipage}
+    \caption{\textbf{Real-world benchmarking: endothelial aging atlas (continuous phenotype).}
+    % Five methods (Raw, scDistill, scVI, scANVI, scDisInFact) on 44{,}235 endothelial cells from twelve mouse aging studies.
+    12のマウス老化研究からの44{,}235内皮細胞に対する5つの手法（Raw、scDistill、scVI、scANVI、scDisInFact）。
+    % \textbf{a,}~UMAP visualizations coloured by age (top) and study of origin (bottom); each panel is scaled independently.
+    \textbf{a,}~年齢（上段）および由来研究（下段）で色分けされたUMAP可視化；各パネルは独立してスケーリングされている。
+    % \textbf{b,}~Forest plots for eight representative validated aging markers showing cross-study reproducibility (per-study pseudobulk DESeq2; points are $\log_2$ fold change, error bars $\pm 1.96$ SE; red: adjusted $p < 0.05$).
+    \textbf{b,}~研究間再現性を示す8つの代表的な検証済み老化マーカーのフォレストプロット（研究ごとの擬似バルクDESeq2；点は$\log_2$フォールドチェンジ、エラーバーは$\pm 1.96$ SE；赤：調整済み$p < 0.05$）。
+    % \textbf{c,}~Recovery of meta-analysis-validated aging markers (left; genes significant in $\geq 2$ and $\geq 3$ independent studies; bar labels give the number of markers recovered) and number of genes called differentially expressed by each method (right; precision is the fraction of called genes that are $\geq 2$-study markers). scVI and scANVI recover none; scDisInFact attains high recall only through massive over-detection.
+    \textbf{c,}~メタ分析で検証された老化マーカーの回復（左；$\geq 2$および$\geq 3$の独立した研究で有意な遺伝子；バーのラベルは回復されたマーカー数を示す）および各手法により差次的発現と判定された遺伝子数（右；精度は判定された遺伝子のうち$\geq 2$研究のマーカーである割合）。scVIとscANVIは一つも回復しない；scDisInFactは大規模な過剰検出によってのみ高い再現率を達成する。
+    % \textbf{d,}~GSEA normalized enrichment scores (GO Biological Process) for representative aging pathways, Raw versus scDistill ($*$ FDR $< 0.25$).
+    \textbf{d,}~代表的な老化パスウェイに対するGSEA正規化濃縮スコア（GO Biological Process）、Raw対scDistill（$*$ FDR $< 0.25$）。}
+    \label{fig:aging}
+\end{figure}
