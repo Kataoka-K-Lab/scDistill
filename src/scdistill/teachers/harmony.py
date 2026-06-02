@@ -138,12 +138,13 @@ class HarmonyTeacher(BaseTeacher):
         # Create DataFrame for batch labels
         meta_data = pd.DataFrame({'batch': batch_labels})
 
-        # Run harmonypy
+        # Run harmonypy. theta must be given per covariate as a sequence
+        # (harmonypy calls len(theta)); we have a single covariate ('batch').
         harmony_out = harmonypy.run_harmony(
             X_pca,
             meta_data,
             'batch',
-            theta=theta,
+            theta=[float(theta)],
             max_iter_harmony=self.max_iter,
             verbose=verbose,
         )
