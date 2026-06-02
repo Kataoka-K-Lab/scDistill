@@ -106,8 +106,8 @@ def run_scdistill(adata: ad.AnnData, max_epochs: int) -> dict:
     from scdistill import Distiller
     reset_memory(); t0 = time.perf_counter()
     m = Distiller(adata, batch_key="study")
-    m.train(max_epochs=max_epochs, verbose=False)
-    _ = m.get_latent_representation()
+    m.train(n_epochs_encoder=max_epochs, n_epochs_decoder=max_epochs, verbose=False)
+    _ = m.latent.student
     return {"runtime_s": time.perf_counter() - t0,
             "peak_gpu_mib": cuda_peak_mib(), "peak_cpu_mib": peak_rss_mib()}
 

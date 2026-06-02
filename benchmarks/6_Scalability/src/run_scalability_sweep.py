@@ -131,8 +131,8 @@ def run_scdistill(adata: ad.AnnData, max_epochs: int = 50) -> dict:
     t0 = time.perf_counter()
 
     model = Distiller(adata, batch_key="study")
-    model.train(max_epochs=max_epochs, verbose=False)
-    _ = model.get_latent_representation()
+    model.train(n_epochs_encoder=max_epochs, n_epochs_decoder=max_epochs, verbose=False)
+    _ = model.latent.student
 
     dt = time.perf_counter() - t0
     return {"runtime_s": dt,

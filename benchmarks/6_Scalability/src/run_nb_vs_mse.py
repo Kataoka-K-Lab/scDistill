@@ -129,6 +129,19 @@ def compute_de_f1(model, adata: ad.AnnData) -> dict:
 
 
 def main() -> None:
+    # NOTE: This NB-vs-MSE comparison is obsolete under the current architecture.
+    # The package converged on a single NB decoder and removed the
+    # `reconstruction_loss` constructor argument and the MSE/ZINB decoder
+    # variants. Running this script as-is will fail in fit_distiller() at
+    # `Distiller(..., reconstruction_loss=recon)`. It is kept (rather than
+    # deleted) pending a decision on whether to (a) drop the sweep and its
+    # figure S02_nb_vs_mse.R, or (b) reintroduce an MSE decoder option.
+    raise NotImplementedError(
+        "run_nb_vs_mse.py is incompatible with the NB-only architecture: the "
+        "Distiller no longer accepts reconstruction_loss=. Decide whether to "
+        "drop this sweep (and figS S02_nb_vs_mse.R) or reintroduce an MSE decoder."
+    )
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--scenarios", type=int, nargs="+", default=[1, 2, 3, 4, 5, 6])
     ap.add_argument("--max-epochs", type=int, default=80)

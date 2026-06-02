@@ -4,8 +4,8 @@
 Uses the same pipeline as the official benchmarks
 (tests/exec_test/test_teachers_benchmark.py):
   - normalize_total(1e4) + log1p
-  - HarmonyTeacher(covariate_key='condition')
-  - Distiller (not scDistill wrapper)
+  - HarmonyTeacher() (adaptive theta; plain harmonypy)
+  - Distiller (encoder/decoder API)
   - ROC-AUC optimal LFC threshold (Youden's J) for DE F1
 
 Sweeps over:
@@ -56,17 +56,16 @@ def compute_de_f1(model, adata, gt_de_genes):
     condition_key = "condition"
     conditions = adata.obs[condition_key].unique()
 
+    from scdistill.de import PseudobulkConfig
+
     try:
         # First pass: get all LFCs without threshold
         de_raw = model.differential_expression(
-            adata=adata,
             groupby=condition_key,
             group1=str(conditions[0]),
             group2=str(conditions[1]),
             sample_key="sample",
-            how="pseudobulk",
-            min_cells_per_sample=5,
-            lfc_threshold=0.0,
+            how=PseudobulkConfig(min_cells_per_sample=5, lfc_threshold=0.0),
             fdr_threshold=1.0,
         )
 
@@ -86,14 +85,11 @@ def compute_de_f1(model, adata, gt_de_genes):
 
         # Second pass: apply optimal threshold
         de_results = model.differential_expression(
-            adata=adata,
             groupby=condition_key,
             group1=str(conditions[0]),
             group2=str(conditions[1]),
             sample_key="sample",
-            how="pseudobulk",
-            min_cells_per_sample=5,
-            lfc_threshold=optimal_lfc,
+            how=PseudobulkConfig(min_cells_per_sample=5, lfc_threshold=optimal_lfc),
             fdr_threshold=0.05,
         )
 
@@ -129,7 +125,7 @@ def compute_batch_metrics(model, adata):
     try:
         from scdistill.evaluation import DistillBenchmarker
 
-        Z_student = model.get_latent_representation()
+        Z_student = model.latent.student
         adata_eval = adata.copy()
         adata_eval.obsm["X_student"] = Z_student
 
@@ -171,20 +167,20 @@ def run_single_config(adata_orig, config, gt_de_genes):
     n_comps = min(n_pca, min(adata.n_obs, adata.n_vars) - 1)
     sc.pp.pca(adata, n_comps=n_comps)
 
-    # Use Distiller + HarmonyTeacher with covariate protection (same as benchmarks)
-    teacher = HarmonyTeacher(covariate_key="condition")
+    # Use Distiller + HarmonyTeacher (adaptive theta; covariate protection was
+    # removed when the package converged on plain harmonypy)
+    teacher = HarmonyTeacher()
     model = Distiller(
         adata,
         batch_key="batch",
         teacher=teacher,
         n_hidden=config["n_hidden"],
-        n_layers_encoder=config["n_layers"],
-        n_layers_decoder=config["n_layers"],
-        dropout_rate=config["dropout_rate"],
+        n_layers=config["n_layers"],
+        dropout=config["dropout_rate"],
     )
 
     t0 = time.time()
-    model.train(max_epochs=200, verbose=False)
+    model.train(n_epochs_encoder=200, n_epochs_decoder=200, verbose=False)
     train_time = time.time() - t0
 
     # Evaluate
