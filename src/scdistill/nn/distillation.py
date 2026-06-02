@@ -525,6 +525,7 @@ def train_distillation(
     early_stopping: bool = True,
     patience: int = 10,
     min_delta: float = 1e-4,
+    epoch_offset: int = 0,
 ) -> Dict[str, list]:
     """Train MLP to reproduce teacher's batch-corrected embeddings (distillation).
 
@@ -836,7 +837,7 @@ def train_distillation(
                 if patience_counter >= patience:
                     epoch_iter.close()
                     if verbose:
-                        print(f"Early stopping at epoch {epoch + 1} (no improvement for {patience} epochs)")
+                        print(f"Early stopping at epoch {epoch + epoch_offset + 1} (no improvement for {patience} epochs)")
                     # Restore best state
                     if best_state is not None:
                         model.load_state_dict(best_state)

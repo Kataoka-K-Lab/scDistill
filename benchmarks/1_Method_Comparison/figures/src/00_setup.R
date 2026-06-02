@@ -55,7 +55,7 @@ DE_METHODS <- c("scdistill", "scvi", "scanvi", "scdisinfact", "scgen")
 # ------------------------------------------------------------------------------
 # Grid sweep scenarios (8-16): batch × bio strength combinations
 # ------------------------------------------------------------------------------
-GRID_SCENARIOS <- c(9, 10, 11, 12, 13, 14, 15, 16)
+GRID_SCENARIOS <- c(8, 9, 10, 11, 12, 13, 14, 15, 16)
 
 GRID_SCENARIO_INFO <- tibble::tribble(
   ~scenario, ~batch_strength, ~bio_strength,

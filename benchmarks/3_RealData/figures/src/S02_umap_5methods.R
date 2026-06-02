@@ -1,5 +1,7 @@
 # ==============================================================================
-# S02_umap_5methods.R - UMAP comparison for 5 methods (Supplementary)
+# S02_umap_5methods.R - UMAP comparison for 5 methods (Supplementary Fig 4)
+# Produces three independent panels (by celltype / study / condition).
+# The previously combined panel duplicated information and is no longer output.
 # ==============================================================================
 
 source(here::here("benchmarks/3_RealData/figures/src/00_setup.R"))
@@ -8,8 +10,10 @@ library(patchwork)
 OUTPUT_DIR <- file.path(FIGURES_DIR, "supplementary")
 dir.create(OUTPUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
+BASE_SIZE <- 16
+
 # ------------------------------------------------------------------------------
-# Load UMAP coordinates for all 5 methods
+# Load UMAP coordinates
 # ------------------------------------------------------------------------------
 message("Loading UMAP coordinates...")
 
@@ -27,16 +31,12 @@ umap_list <- list()
 for (method_id in names(umap_files)) {
   fpath <- umap_files[[method_id]]
   if (!file.exists(fpath)) {
-    message("  [SKIP] Not found: ", fpath)
-    next
+    message("  [SKIP] Not found: ", fpath); next
   }
   df <- read_csv(fpath, show_col_types = FALSE)
-
-  # Standardize celltype column
   if ("celltype_major" %in% names(df) && !"celltype" %in% names(df)) {
     df <- df %>% rename(celltype = celltype_major)
   }
-
   df$method <- method_id
   df$method_label <- METHOD_LABELS[method_id]
   umap_list[[method_id]] <- df
@@ -52,7 +52,6 @@ umap_all <- bind_rows(umap_list) %>%
     )
   )
 
-# Subsample for faster plotting (keep up to 10000 per method)
 set.seed(42)
 umap_plot <- umap_all %>%
   group_by(method_label) %>%
@@ -67,116 +66,96 @@ study_colors <- c("wilk" = "#1B9E77", "stephenson" = "#D95F02")
 celltype_colors <- c(
   "Monocyte" = "#E64B35", "CD8+ T" = "#4DBBD5", "CD4+ T" = "#00A087",
   "B cell" = "#3C5488", "NK cell" = "#F39B7F",
-  # Fallback for other celltypes
   "Other" = "#B09C85", "RBC" = "#999999", "pDC" = "#8491B4",
   "Platelet" = "#91D1C2", "PB" = "#7E6148"
 )
 
-# ------------------------------------------------------------------------------
-# 1. UMAP colored by study (batch)
-# ------------------------------------------------------------------------------
-message("Creating UMAP by study...")
+condition_colors <- c("covid" = "#D73027", "healthy" = "#4575B4")
 
-p_study <- umap_plot %>%
-  ggplot(aes(x = UMAP1, y = UMAP2, color = study)) +
-  geom_point(size = 0.1, alpha = 0.3) +
-  scale_color_manual(values = study_colors) +
-  facet_wrap(~method_label, nrow = 1, scales = "free") +
-  labs(
-    title = "UMAP by Study (Batch Effect)",
-    color = "Study"
-  ) +
-  guides(color = guide_legend(override.aes = list(size = 3, alpha = 1))) +
-  theme_covid(base_size = 10) +
+umap_theme <- theme_covid(base_size = BASE_SIZE) +
   theme(
     axis.text = element_blank(),
     axis.ticks = element_blank(),
     axis.title = element_blank(),
-    strip.text = element_text(face = "bold", size = 11),
-    legend.position = "bottom"
+    strip.background = element_rect(fill = "grey92", color = NA),
+    strip.text = element_text(face = "bold", size = BASE_SIZE),
+    legend.position = "bottom",
+    plot.title = element_text(face = "bold", size = BASE_SIZE + 2, hjust = 0.5),
+    legend.title = element_text(face = "bold", size = BASE_SIZE - 1),
+    legend.text = element_text(size = BASE_SIZE - 2),
+    legend.key.size = unit(0.8, "cm")
   )
 
-ggsave(file.path(OUTPUT_DIR, "figS_umap_by_study.pdf"),
-       p_study, width = 16, height = 4)
-ggsave(file.path(OUTPUT_DIR, "figS_umap_by_study.png"),
-       p_study, width = 16, height = 4, dpi = 300)
-message("Saved: figS_umap_by_study.pdf/png")
-
-# ------------------------------------------------------------------------------
-# 2. UMAP colored by celltype
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# Panel 1: UMAP by cell type
+# ==============================================================================
 message("Creating UMAP by celltype...")
 
 p_celltype <- umap_plot %>%
   ggplot(aes(x = UMAP1, y = UMAP2, color = celltype_display)) +
-  geom_point(size = 0.1, alpha = 0.3) +
+  geom_point(size = 0.18, alpha = 0.45) +
   scale_color_manual(values = celltype_colors, na.value = "grey80") +
   facet_wrap(~method_label, nrow = 1, scales = "free") +
-  labs(
-    title = "UMAP by Cell Type",
-    color = "Cell Type"
-  ) +
-  guides(color = guide_legend(override.aes = list(size = 3, alpha = 1))) +
-  theme_covid(base_size = 10) +
-  theme(
-    axis.text = element_blank(),
-    axis.ticks = element_blank(),
-    axis.title = element_blank(),
-    strip.text = element_text(face = "bold", size = 11),
-    legend.position = "bottom"
-  )
+  labs(title = "UMAP by cell type", color = "Cell type") +
+  guides(color = guide_legend(override.aes = list(size = 4, alpha = 1))) +
+  umap_theme
 
-ggsave(file.path(OUTPUT_DIR, "figS_umap_by_celltype.pdf"),
-       p_celltype, width = 16, height = 4)
-ggsave(file.path(OUTPUT_DIR, "figS_umap_by_celltype.png"),
-       p_celltype, width = 16, height = 4, dpi = 300)
-message("Saved: figS_umap_by_celltype.pdf/png")
+ggsave(file.path(OUTPUT_DIR, "figS4_umap_by_celltype.pdf"),
+       p_celltype, width = 18, height = 5)
+ggsave(file.path(OUTPUT_DIR, "figS4_umap_by_celltype.png"),
+       p_celltype, width = 18, height = 5, dpi = 300)
+message("Saved: figS4_umap_by_celltype.pdf/png")
 
-# ------------------------------------------------------------------------------
-# 3. UMAP colored by condition (covid vs healthy)
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# Panel 2: UMAP by study (batch)
+# ==============================================================================
+message("Creating UMAP by study...")
+
+p_study <- umap_plot %>%
+  ggplot(aes(x = UMAP1, y = UMAP2, color = study)) +
+  geom_point(size = 0.18, alpha = 0.45) +
+  scale_color_manual(values = study_colors) +
+  facet_wrap(~method_label, nrow = 1, scales = "free") +
+  labs(title = "UMAP by study (batch effect)", color = "Study") +
+  guides(color = guide_legend(override.aes = list(size = 4, alpha = 1))) +
+  umap_theme
+
+ggsave(file.path(OUTPUT_DIR, "figS4_umap_by_study.pdf"),
+       p_study, width = 18, height = 5)
+ggsave(file.path(OUTPUT_DIR, "figS4_umap_by_study.png"),
+       p_study, width = 18, height = 5, dpi = 300)
+message("Saved: figS4_umap_by_study.pdf/png")
+
+# ==============================================================================
+# Panel 3: UMAP by condition (COVID vs healthy)
+# ==============================================================================
 message("Creating UMAP by condition...")
-
-condition_colors <- c("covid" = "#D73027", "healthy" = "#4575B4")
 
 p_condition <- umap_plot %>%
   ggplot(aes(x = UMAP1, y = UMAP2, color = condition)) +
-  geom_point(size = 0.1, alpha = 0.3) +
+  geom_point(size = 0.18, alpha = 0.45) +
   scale_color_manual(values = condition_colors) +
   facet_wrap(~method_label, nrow = 1, scales = "free") +
-  labs(
-    title = "UMAP by Condition (COVID vs Healthy)",
-    color = "Condition"
-  ) +
-  guides(color = guide_legend(override.aes = list(size = 3, alpha = 1))) +
-  theme_covid(base_size = 10) +
-  theme(
-    axis.text = element_blank(),
-    axis.ticks = element_blank(),
-    axis.title = element_blank(),
-    strip.text = element_text(face = "bold", size = 11),
-    legend.position = "bottom"
-  )
+  labs(title = "UMAP by condition (COVID vs healthy)", color = "Condition") +
+  guides(color = guide_legend(override.aes = list(size = 4, alpha = 1))) +
+  umap_theme
 
-ggsave(file.path(OUTPUT_DIR, "figS_umap_by_condition.pdf"),
-       p_condition, width = 16, height = 4)
-ggsave(file.path(OUTPUT_DIR, "figS_umap_by_condition.png"),
-       p_condition, width = 16, height = 4, dpi = 300)
-message("Saved: figS_umap_by_condition.pdf/png")
+ggsave(file.path(OUTPUT_DIR, "figS4_umap_by_condition.pdf"),
+       p_condition, width = 18, height = 5)
+ggsave(file.path(OUTPUT_DIR, "figS4_umap_by_condition.png"),
+       p_condition, width = 18, height = 5, dpi = 300)
+message("Saved: figS4_umap_by_condition.pdf/png")
 
-# ------------------------------------------------------------------------------
-# 4. Combined panel (study + celltype stacked)
-# ------------------------------------------------------------------------------
-message("Creating combined UMAP panel...")
+# ==============================================================================
+# Cleanup deprecated outputs
+# ==============================================================================
+for (stem in c("figS_umap_by_celltype", "figS_umap_by_study",
+               "figS_umap_by_condition", "figS_umap_combined",
+               "figS_umap_all_by_subtype")) {
+  for (ext in c("pdf", "png")) {
+    fp <- file.path(OUTPUT_DIR, paste0(stem, ".", ext))
+    if (file.exists(fp)) { file.remove(fp); message("Removed: ", basename(fp)) }
+  }
+}
 
-p_combined <- p_study / p_celltype +
-  plot_annotation(tag_levels = "A") &
-  theme(plot.tag = element_text(face = "bold", size = 14))
-
-ggsave(file.path(OUTPUT_DIR, "figS_umap_combined.pdf"),
-       p_combined, width = 16, height = 8)
-ggsave(file.path(OUTPUT_DIR, "figS_umap_combined.png"),
-       p_combined, width = 16, height = 8, dpi = 300)
-message("Saved: figS_umap_combined.pdf/png")
-
-message("\nUMAP figures complete!")
+message("\nUMAP figures (figS4 panels) complete!")

@@ -137,14 +137,21 @@ def differential_expression_pseudobulk(
 
     # Compute pseudobulk for each sample
     # Convert to pseudo-counts and compute mean per sample
+    # Detect if data is in log-space or count-space
+    is_log_space = X_corrected.max() < 30  # log1p(counts) rarely exceeds ~15
+
     def compute_sample_pseudobulk(samples, group_mask):
         """Compute pseudobulk expression for each sample."""
         pseudobulk = []
         for sample in samples:
             mask = (sample_labels == sample) & group_mask
             if mask.sum() > 0:
-                # Convert from log1p to pseudo-counts
-                counts = np.expm1(X_corrected[mask])
+                if is_log_space:
+                    # Convert from log1p to pseudo-counts
+                    counts = np.expm1(X_corrected[mask])
+                else:
+                    # Already in count space
+                    counts = X_corrected[mask]
                 # Mean expression per sample
                 pb = counts.mean(axis=0)
                 pseudobulk.append(pb)

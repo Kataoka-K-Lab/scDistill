@@ -51,7 +51,11 @@ heatmap_data <- detection %>%
     celltype_display = factor(celltype_display, levels = c(CELLTYPE_LABELS, "Average")),
     is_avg = celltype == "Average",
     pct_label = sprintf("%.0f%%", recall * 100),
-    count_label = sprintf("%d/%d", n_detected, n_covid_genes),
+    # Per-cell-type rows show detected/total; the Average row is the macro-mean of
+    # the per-cell-type recalls (not a pooled fraction), so label it as such to avoid
+    # a percentage-vs-fraction mismatch.
+    count_label = ifelse(celltype == "Average", "mean of cell types",
+                         sprintf("%d/%d", n_detected, n_covid_genes)),
     # Adaptive text color: white on dark tiles, dark on light tiles
     text_color = ifelse(recall * 100 > 70, "white", "grey20")
   )

@@ -87,6 +87,15 @@ study_colors <- c(
   "stephenson" = "#4DBBD5FF"
 )
 
+# Display labels: match the notation used in panel d and the main text
+celltype_labels <- c(
+  "B" = "B cell", "CD4_T" = "CD4+ T", "CD8_T" = "CD8+ T", "DC" = "DC",
+  "Monocyte" = "Monocyte", "NK" = "NK", "Plasma" = "Plasma",
+  "Platelet" = "Platelet", "RBC" = "RBC", "gdT" = "gdT", "MAIT" = "MAIT",
+  "NKT" = "NKT", "pDC" = "pDC", "Other" = "Other"
+)
+study_labels <- c("wilk" = "Wilk", "stephenson" = "Stephenson")
+
 # ==============================================================================
 # Figure 5a: UMAP colored by cell type
 # ==============================================================================
@@ -95,7 +104,7 @@ message("Creating UMAP by cell type...")
 p_celltype <- ggplot(umap_plot, aes(x = UMAP1, y = UMAP2, color = celltype)) +
   geom_point(size = 0.05, alpha = 0.3) +
   facet_wrap(~method, ncol = 5, scales = "free") +
-  scale_color_manual(values = celltype_colors, name = "Cell Type") +
+  scale_color_manual(values = celltype_colors, labels = celltype_labels, name = "Cell Type") +
   guides(color = guide_legend(override.aes = list(size = 3, alpha = 1),
                               ncol = 1)) +
   labs(x = "UMAP1", y = "UMAP2") +
@@ -122,7 +131,7 @@ message("Creating UMAP by study...")
 p_study <- ggplot(umap_plot, aes(x = UMAP1, y = UMAP2, color = study)) +
   geom_point(size = 0.05, alpha = 0.3) +
   facet_wrap(~method, ncol = 5, scales = "free") +
-  scale_color_manual(values = study_colors, name = "Study") +
+  scale_color_manual(values = study_colors, labels = study_labels, name = "Study") +
   guides(color = guide_legend(override.aes = list(size = 3, alpha = 1))) +
   labs(x = "UMAP1", y = "UMAP2") +
   theme_bw(base_size = 12) +

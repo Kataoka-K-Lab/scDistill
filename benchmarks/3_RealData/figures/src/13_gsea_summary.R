@@ -149,7 +149,7 @@ term_refs <- c(
   "defense response to virus"                   = "Blanco-Melo <i>et al.</i>, Cell, 2020",
   "type I interferon-mediated signaling pathway" = "Hadjadj <i>et al.</i>, Science, 2020",
   "cytokine-mediated signaling pathway"          = "Del Valle <i>et al.</i>, Nat Med, 2020",
-  "defense response to bacterium"                = "Silvin <i>et al.</i>, Cell Host Microbe, 2020",
+  "defense response to bacterium"                = "Silvin <i>et al.</i>, Cell, 2020",
   "humoral immune response"                      = "Gaebler <i>et al.</i>, Nature, 2021",
   "B cell mediated immunity"                     = "Turner <i>et al.</i>, Nature, 2021",
   "regulation of inflammatory response"          = "Mehta <i>et al.</i>, Lancet, 2020",

@@ -27,7 +27,7 @@ create_teacher_grid_heatmap <- function(data, metric_col, metric_label,
     scale_y_discrete(labels = c("weak" = "Weak", "medium" = "Medium", "strong" = "Strong")) +
     labs(
       title = sprintf("%s: Batch Effect × Biological Effect Grid", metric_label),
-      x = "Biological Effect Strength",
+      x = "Biological Signal Strength",
       y = "Batch Effect Strength"
     ) +
     theme_benchmark() +
@@ -165,7 +165,7 @@ ggsave(file.path(MAIN_DIR, "fig07f_grid_by_batch_effect.png"),
 message("Saved: main/fig07f_grid_by_batch_effect.pdf/png")
 
 # ==============================================================================
-# Figure 4: Performance by Biological Effect Strength (Line Plot)
+# Figure 4: Performance by Biological Signal Strength (Line Plot)
 # ==============================================================================
 
 # Filter to medium batch effect (consistent with 1_Method_Comparison)
@@ -193,9 +193,9 @@ p7 <- ggplot(bio_effect_summary,
   scale_color_manual(values = TEACHER_COLORS, labels = TEACHER_LABELS) +
   scale_x_discrete(labels = c("weak" = "Weak", "medium" = "Medium", "strong" = "Strong")) +
   labs(
-    title = "Performance vs Biological Effect Strength",
+    title = "Performance vs Biological Signal Strength",
     subtitle = "Batch effect fixed at Medium",
-    x = "Biological Effect Strength",
+    x = "Biological Signal Strength",
     y = "Score",
     color = "Teacher"
   ) +

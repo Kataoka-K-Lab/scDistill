@@ -197,7 +197,7 @@ create_dotplot <- function(facet_nrow = 1) {
       y = NULL,
       caption = paste(
         "DE: FDR < 0.05, |LFC| >= 0.2. Bio: FDR < 0.05, |LFC| >= 0.5. Dashed lines = Raw baseline.",
-        "Non-VAE methods (FastMNN, Harmony, BBKNN, LIGER, Symphony): no DE/Bio detection.",
+        "Embedding/graph-based methods (FastMNN, Harmony, BBKNN, LIGER, Symphony) do not produce corrected expression; not evaluated on DE/marker metrics.",
         sep = "\n"
       )
     ) +

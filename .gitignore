@@ -43,3 +43,5 @@ reference/
 *.npy
 results
 .env
+article/
+.claude/
