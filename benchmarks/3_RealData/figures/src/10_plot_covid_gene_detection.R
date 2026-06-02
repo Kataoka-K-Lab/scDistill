@@ -222,8 +222,7 @@ tbl_supp <- gene_detail %>%
     row_group.font.weight = "bold"
   ) %>%
   tab_footnote(
-    footnote = sprintf("Dark green = %d+ methods; Green = 3; Orange = 2; Pink = 1; Gray = 0",
-                       length(method_cols)),
+    footnote = "Dark green = 4+ methods; Green = 3; Orange = 2; Pink = 1; Gray = 0",
     locations = cells_column_labels(columns = n_detected)
   )
 

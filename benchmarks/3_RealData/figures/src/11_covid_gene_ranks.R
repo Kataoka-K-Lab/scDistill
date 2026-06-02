@@ -167,7 +167,12 @@ tbl <- covid_ranks %>%
     locations = cells_column_labels(columns = detection_status)
   ) %>%
   tab_source_note(
-    source_note = md("**Summary**: Raw detected 25/28, scDistill detected 26/28, scVI detected 16/28 COVID genes")
+    source_note = md(sprintf(
+      "**Summary**: Raw detected %d/%d, scDistill detected %d/%d, scVI detected %d/%d COVID genes",
+      sum(covid_ranks$raw_detected), nrow(covid_ranks),
+      sum(covid_ranks$scd_detected), nrow(covid_ranks),
+      sum(covid_ranks$scvi_detected), nrow(covid_ranks)
+    ))
   ) %>%
   tab_options(
     table.font.size = px(11),
