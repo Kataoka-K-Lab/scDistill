@@ -766,8 +766,13 @@ class BenchmarkRunner:
         adata: AnnData,
         group1: str,
         group2: str,
+        idx: Optional[np.ndarray] = None,
     ) -> pd.DataFrame:
-        """Run scDistill's pseudobulk DE using Distiller.differential_expression."""
+        """Run scDistill's pseudobulk DE using Distiller.differential_expression.
+
+        idx : optional cell indices (into the full training adata) to restrict
+        the analysis to, e.g. a single cell type for per-cell-type DE.
+        """
         log = self.logger
         from scdistill.de import PseudobulkConfig
 
@@ -786,6 +791,7 @@ class BenchmarkRunner:
             sample_key=sample_key,
             how=PseudobulkConfig(method='deseq2', min_cells_per_sample=5),
             fdr_threshold=self.config.fdr_threshold,
+            idx=idx,
         )
 
         # Apply LFC threshold for benchmark evaluation
@@ -1255,6 +1261,9 @@ class BenchmarkRunner:
                 if de_method == "scdistill_bayesian":
                     # Pass cell indices to scDistill for proper subsetting
                     de_df = self._run_scdistill_bayesian_de(wrapper, adata_ct, group1, group2, idx=cell_idx)
+                elif de_method == "scdistill_pseudobulk":
+                    # Pass cell indices so pseudobulk DESeq2 runs within this cell type
+                    de_df = self._run_scdistill_pseudobulk_de(wrapper, adata_ct, group1, group2, idx=cell_idx)
                 elif de_method == "scvi_native":
                     de_df = self._run_scvi_native_de(wrapper, adata_ct, group1, group2)
                 elif de_method == "scdisinfact_native":
