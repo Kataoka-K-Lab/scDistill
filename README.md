@@ -323,26 +323,20 @@ model = Distiller(adata, batch_key="batch", pca_method="pearson_residuals")
 
 ### Differential Expression
 
-Multiple DE methods supported
+scDistill ships a single, benchmarked DE method: sample-level **pseudobulk DESeq2**
+on the decoder's corrected expression. A gene is called DE when
+`FDR < fdr_threshold` and `|LFC| >= lfc_threshold` (default 0.2).
 
 ```python
-from scdistill.de import PseudobulkConfig, BayesianConfig
+from scdistill.de import PseudobulkConfig
 
-# Pseudobulk with DESeq2 (recommended)
+# Pseudobulk DESeq2 (the only supported method)
 de_results = model.differential_expression(
     groupby="condition",
     group1="treatment",
     group2="control",
-    sample_key="sample",
+    sample_key="sample",          # required: biological replicate id
     how=PseudobulkConfig(method="deseq2"),
-)
-
-# Bayesian with MC Dropout
-de_results = model.differential_expression(
-    groupby="condition",
-    group1="treatment",
-    group2="control",
-    how=BayesianConfig(n_samples=100),
 )
 ```
 
