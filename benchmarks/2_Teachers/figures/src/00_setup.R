@@ -78,6 +78,10 @@ GRID_SCENARIO_INFO <- tibble::tribble(
   16, "medium", "strong",
 )
 
+# Ordered factor levels for grid panels (batch x bio effect strength)
+BATCH_LEVELS <- c("weak", "medium", "strong")
+BIO_LEVELS   <- c("weak", "medium", "strong")
+
 # ------------------------------------------------------------------------------
 # Helper: safely convert to numeric
 # ------------------------------------------------------------------------------
