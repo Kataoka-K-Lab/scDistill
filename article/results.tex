@@ -32,7 +32,7 @@ To understand why scDistill achieves better DE detection, we analyzed the distri
 scDistill exhibited the clearest separation between these two distributions, with true DE genes concentrated at high confidence scores and non-DE genes near zero.
 scVI and scANVI showed substantial overlap between the distributions, explaining their high false positive rates.
 scDisInFact showed a degenerate distribution concentrated near zero for both classes.
-Quantitatively, scDistill achieved the highest signal-to-noise (S/N) ratio of 3.27, compared to 2.88 for scVI, 2.58 for scANVI, and 1.47 for scDisInFact (Fig.~\ref{fig:simulation}d). The S/N ratio is the standardized mean difference between the confidence scores of true DE and non-DE genes; because each method reports its own native confidence score, these values reflect both discriminative ability and method-specific score scales (Methods).
+Quantitatively, scDistill achieved the highest signal-to-noise (S/N) ratio of 3.45, compared to 2.88 for scVI, 2.58 for scANVI, and 1.47 for scDisInFact (Fig.~\ref{fig:simulation}d). The S/N ratio is the standardized mean difference between the confidence scores of true DE and non-DE genes; because each method reports its own native confidence score, these values reflect both discriminative ability and method-specific score scales (Methods).
 
 \subsection*{Teacher selection influences batch correction but preserves DE performance}
 
