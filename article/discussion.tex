@@ -8,7 +8,7 @@ In scVI-type architectures, the encoder must simultaneously learn a latent repre
 Joint optimization of these conflicting objectives creates a Pareto trade-off: improving batch mixing degrades biological signal fidelity.
 scDistill avoids this trade-off entirely: the teacher handles batch removal in PCA space with proven algorithms, the encoder distills this solution through supervised learning, and the decoder focuses purely on faithful reconstruction.
 The PCA bottleneck serves an additional critical function: by retaining only the top principal components, it preserves the low-rank biological variation while filtering the high-dimensional technical noise that confounds end-to-end methods.
-This is consistent with scDistill showing the clearest separation between true-DE and non-DE confidence-score distributions (Fig.~\ref{fig:simulation}c) and a correspondingly high within-method signal-to-noise ratio (3.27; Fig.~\ref{fig:simulation}d), relative to methods operating on the full expression space; Supplementary Fig.~3 further demonstrates robustness to architectural hyperparameters within this framework.
+This is consistent with scDistill showing the clearest separation between true-DE and non-DE confidence-score distributions (Fig.~\ref{fig:simulation}c) and a correspondingly high within-method signal-to-noise ratio (3.45; Fig.~\ref{fig:simulation}d), relative to methods operating on the full expression space; Supplementary Fig.~3 further demonstrates robustness to architectural hyperparameters within this framework.
 
 The observation that scDistill surpasses uncorrected data in DE detection warrants explanation.
 In uncorrected data, residual batch effects introduce spurious variation that inflates false positives.

@@ -1,0 +1,4 @@
+method,Total DE,Immunoglobulin,Mitochondrial,Ribosomal,Heat shock,HLA,Total FP-like,FP %
+raw,2561,27,10,31,2,4,74,2.9
+scdistill_pearson,2747,144,39,35,4,4,226,8.2
+scvi,207,5,3,0,0,0,8,3.9

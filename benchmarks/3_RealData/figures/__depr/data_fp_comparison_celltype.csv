@@ -1,0 +1,16 @@
+method,celltype,total_de,Immunoglobulin,Mitochondrial,Ribosomal,Heat shock,HLA,Total FP-like,FP %
+raw,Monocyte,2152,11,1,25,2,3,42,2.0
+raw,CD8_T,179,10,5,2,0,0,17,9.5
+raw,CD4_T,198,6,3,4,0,0,13,6.6
+raw,B,210,4,2,1,2,0,9,4.3
+raw,NK,32,0,1,0,0,1,2,6.2
+scdistill_pearson,Monocyte,1315,22,2,20,2,3,49,3.7
+scdistill_pearson,CD8_T,594,38,13,4,1,0,56,9.4
+scdistill_pearson,CD4_T,664,49,13,1,1,1,65,9.8
+scdistill_pearson,B,169,27,0,4,0,0,31,18.3
+scdistill_pearson,NK,174,35,11,10,0,0,56,32.2
+scvi,Monocyte,105,0,0,0,0,0,0,0.0
+scvi,CD8_T,41,1,3,0,0,0,4,9.8
+scvi,CD4_T,47,4,0,0,0,0,4,8.5
+scvi,B,11,4,0,0,0,0,4,36.4
+scvi,NK,14,0,0,0,0,0,0,0.0

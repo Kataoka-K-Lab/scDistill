@@ -1,0 +1,4 @@
+method,Total DE,Immunoglobulin (IG),Mitochondrial (MT-),Ribosomal (RPL/RPS),Heat shock (HSP),HLA class I/II,Total FP-like,FP-like %
+raw,2152,11,1,25,2,3,42,2.0
+scdistill_pearson,1315,22,2,20,2,3,49,3.7
+scvi,105,0,0,0,0,0,0,0.0

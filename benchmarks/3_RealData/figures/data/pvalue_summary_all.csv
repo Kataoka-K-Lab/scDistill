@@ -1,0 +1,3 @@
+method,celltype,n_genes,n_fp,pct_fp
+Raw,ALL,15310,6314,41.24101894186806
+scDistill,ALL,15310,3024,19.751796211626388

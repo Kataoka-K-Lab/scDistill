@@ -1,0 +1,2 @@
+scenario,name,n_cells,n_genes,n_de_genes,batch_effect_strength,batch_effect_multiplier
+scenario1,Basic validation (non-confounded),5000,2000,400,medium,0.3
