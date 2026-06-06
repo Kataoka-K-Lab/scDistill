@@ -51,7 +51,7 @@ p_rt <- ggplot(df, aes(n_cells, runtime_min, color = method, group = method)) +
   scale_color_manual(values = METHOD_COLORS) +
   scale_x_log10(breaks = size_breaks, labels = size_labels) +
   scale_y_log10() +
-  labs(title = "Total runtime", x = "Number of cells", y = "Runtime (min, log scale)") +
+  labs(title = "Runtime", x = "Number of cells", y = "Runtime (min, log scale)") +
   thm
 
 p_mem <- ggplot(df, aes(n_cells, peak_gb, color = method, group = method)) +

@@ -49,7 +49,7 @@ scDistillは偽陽性率を3.5\%に低減しつつ、CD4$^+$およびCD8$^+$ T�
 % Any batch correction method can serve as the teacher, and our ablation study demonstrated robust DE performance across six different teachers (Supplementary Figs.~4 and 5).
 任意のバッチ補正手法を教師として使用でき、我々のアブレーション研究は6つの異なる教師にわたるロバストなDE性能を実証した（Supplementary Figs.~4 and 5）。
 % The computational cost is modest and dominated by the teacher: across 10K--94K cells, the distillation network adds only a small overhead on top of Harmony, giving scDistill a runtime comparable to scVI (faster at smaller scales) with modestly higher peak memory (Fig.~\ref{fig:overview}b and Supplementary Fig.~1).
-計算コストは控えめであり、教師が支配的である：10K--94K細胞にわたり、蒸留ネットワークはHarmonyの上にわずかなオーバーヘッドを加えるのみであり、scDistillにscVIに匹敵する実行時間（より小規模では高速）と、わずかに高いピークメモリを与える（Fig.~\ref{fig:overview}bおよびSupplementary Fig.~1）。
+計算コストは控えめである：10K--94K細胞にわたり、scDistillの蒸留ネットワークは我々がベンチマークした4つの深層生成手法の中で最速である。これはバッチ補正を学習せずHarmony教師に委ねているためである。教師はこれとは別の再利用可能な一回限りのコストであり、これを含めてもscDistillのend-to-end実行時間はscVIおよびscANVIを下回る（scDisInFactは大規模ではend-to-endでより高速である）。ピークメモリは手法間で同等である（Fig.~\ref{fig:overview}bおよびSupplementary Fig.~1）。
 % The frozen encoder during decoder training ensures that the batch-corrected latent space is invariant to reconstruction parameters, providing a stable foundation for reproducible analyses.
 デコーダ訓練中のエンコーダ凍結により、バッチ補正済み潜在空間が再構成パラメータに対して不変であることが保証され、再現性のある解析のための安定した基盤を提供する。
 
