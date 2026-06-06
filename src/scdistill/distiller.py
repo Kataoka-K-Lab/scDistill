@@ -365,6 +365,8 @@ class Distiller:
             logger.info(f"  Device: {self.device}")
 
         # === Phase 1: PCA + Teacher (Harmony) ===
+        import time as _time
+        _t_teacher_start = _time.perf_counter()
         if verbose:
             logger.info("=" * 60)
             logger.info("Phase 1: Computing PCA and applying Teacher")
@@ -409,6 +411,10 @@ class Distiller:
         Z_mean = Z_harmony.mean(axis=1, keepdims=True)
         Z_std = Z_harmony.std(axis=1, keepdims=True)
         self._Z_teacher = (Z_harmony - Z_mean) / (Z_std + eps)
+
+        # Record Phase 1 (PCA + teacher) wall time so callers can isolate the
+        # student-only training time (e.g. scalability benchmarks).
+        self._teacher_time_s = _time.perf_counter() - _t_teacher_start
 
         # Update n_latent to match teacher output dimension
         # Some teachers (Symphony, LIGER) may output different dimensions

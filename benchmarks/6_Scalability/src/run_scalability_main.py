@@ -102,17 +102,64 @@ def run_scvi(adata: ad.AnnData, max_epochs: int) -> dict:
             "peak_gpu_mib": cuda_peak_mib(), "peak_cpu_mib": peak_rss_mib()}
 
 
-def run_scdistill(adata: ad.AnnData, max_epochs: int) -> dict:
-    from scdistill import Distiller
+def run_scanvi(adata: ad.AnnData, max_epochs: int) -> dict:
+    import scvi
     reset_memory(); t0 = time.perf_counter()
-    m = Distiller(adata, batch_key="study")
-    m.train(n_epochs_encoder=max_epochs, n_epochs_decoder=max_epochs, verbose=False)
-    _ = m.latent.student
+    raw = adata.copy()
+    raw.X = adata.layers["counts"]
+    scvi.model.SCANVI.setup_anndata(
+        raw, batch_key="study", labels_key="celltype_major",
+        unlabeled_category="Unknown",
+    )
+    m = scvi.model.SCANVI(raw)
+    m.train(max_epochs=max_epochs)
+    _ = m.get_latent_representation()
     return {"runtime_s": time.perf_counter() - t0,
             "peak_gpu_mib": cuda_peak_mib(), "peak_cpu_mib": peak_rss_mib()}
 
 
-METHODS = {"scVI": run_scvi, "scDistill": run_scdistill}
+def run_scdisinfact(adata: ad.AnnData, max_epochs: int) -> dict:
+    import scipy.sparse as sp
+    from scDisInFact.model import scdisinfact, create_scdisinfact_dataset
+    reset_memory(); t0 = time.perf_counter()
+    counts = adata.layers["counts"]
+    if sp.issparse(counts):
+        counts = counts.toarray()
+    counts = np.asarray(counts, dtype=np.float32)
+    data_dict = create_scdisinfact_dataset(
+        counts, adata.obs.copy(), condition_key=["condition"],
+        batch_key="study", log_trans=True,
+    )
+    model = scdisinfact(data_dict, Ks=[8, 4], batch_size=64, lr=5e-4)
+    model.train_model(nepochs=max_epochs)
+    return {"runtime_s": time.perf_counter() - t0,
+            "peak_gpu_mib": cuda_peak_mib(), "peak_cpu_mib": peak_rss_mib()}
+
+
+def run_scdistill(adata: ad.AnnData, max_epochs: int) -> dict:
+    """scDistill student-only runtime (PCA + Harmony teacher time excluded),
+    with the epoch budget split across the two training phases so the TOTAL
+    number of epochs equals max_epochs (matching scVI/scANVI)."""
+    from scdistill import Distiller
+    reset_memory(); t0 = time.perf_counter()
+    enc_ep = max_epochs // 2
+    dec_ep = max_epochs - enc_ep
+    m = Distiller(adata, batch_key="study")
+    m.train(n_epochs_encoder=enc_ep, n_epochs_decoder=dec_ep, verbose=False)
+    _ = m.latent.student
+    total = time.perf_counter() - t0
+    teacher_s = getattr(m, "_teacher_time_s", 0.0) or 0.0
+    return {"runtime_s": total - teacher_s,          # student (encoder+decoder) only
+            "teacher_s": teacher_s,                  # Harmony+PCA teacher overhead (reported separately)
+            "peak_gpu_mib": cuda_peak_mib(), "peak_cpu_mib": peak_rss_mib()}
+
+
+METHODS = {
+    "scVI": run_scvi,
+    "scANVI": run_scanvi,
+    "scDisInFact": run_scdisinfact,
+    "scDistill": run_scdistill,
+}
 
 
 def main() -> None:
