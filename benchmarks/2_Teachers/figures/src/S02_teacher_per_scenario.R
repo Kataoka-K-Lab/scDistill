@@ -81,9 +81,9 @@ p_hm_combined <- p_hm_de / p_hm_batch / p_hm_bio +
   )
 
 ggsave(file.path(OUTPUT_DIR, "figS3_teacher_scenario_heatmap.pdf"),
-       p_hm_combined, width = 12, height = 14)
+       p_hm_combined, width = fig_dim("figS5")$w, height = fig_dim("figS5")$h)
 ggsave(file.path(OUTPUT_DIR, "figS3_teacher_scenario_heatmap.png"),
-       p_hm_combined, width = 12, height = 14, dpi = 300)
+       p_hm_combined, width = fig_dim("figS5")$w, height = fig_dim("figS5")$h, dpi = fig_dim("figS5")$dpi)
 message("Saved: figS3_teacher_scenario_heatmap.pdf/png")
 
 # ==============================================================================

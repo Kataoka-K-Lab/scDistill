@@ -1,7 +1,7 @@
 \section*{Discussion}
 
-% We have presented scDistill, a knowledge distillation framework that achieves superior differential expression analysis in batch-corrected single-cell RNA-seq data.
-我々はscDistillを提示した---バッチ補正されたシングルセルRNA-seqデータにおいて優れた差次的発現解析を達成する知識蒸留フレームワークである。
+% We have presented scDistill, a knowledge distillation framework that improves differential expression analysis in batch-corrected single-cell RNA-seq data.
+我々は、バッチ補正されたシングルセルRNA-seqデータにおける差次的発現解析を改善する知識蒸留フレームワークであるscDistillを提示した。
 % By distilling batch-corrected embeddings from established methods and separating batch removal from expression reconstruction, scDistill overcomes the fundamental trade-off between batch correction and biological signal preservation that limits existing deep generative approaches.
 確立された手法からバッチ補正済み埋め込みを蒸留し、バッチ除去と発現再構成を分離することで、scDistillは既存の深層生成アプローチを制限するバッチ補正と生物学的シグナル保存の間の根本的なトレードオフを克服する。
 
@@ -16,33 +16,33 @@ scDistillはこのトレードオフを完全に回避する：教師がPCA空�
 % The PCA bottleneck serves an additional critical function: by retaining only the top principal components, it preserves the low-rank biological variation while filtering the high-dimensional technical noise that confounds end-to-end methods.
 PCAボトルネックは追加的な重要機能を果たす：上位主成分のみを保持することで、エンドツーエンド手法を混乱させる高次元の技術的ノイズをフィルタリングしつつ、低ランクの生物学的変動を保存する。
 % This explains why scDistill achieves a higher signal-to-noise ratio (3.27; Fig.~\ref{fig:simulation}d) than methods operating on the full expression space, and Supplementary Fig.~3 further demonstrates robustness to architectural hyperparameters within this framework.
-これが、scDistillが全遺伝子発現空間で動作する手法よりも高い信号対雑音比（3.45; Fig.~\ref{fig:simulation}d）を達成する理由を説明し、Supplementary Fig.~3はこのフレームワーク内でのアーキテクチャのハイパーパラメータに対するロバスト性をさらに実証する。
+更新後の検定に基づく信頼度スコアの解析では、scDistillのS/N比は深層生成手法のスコアより低く、異なる検定に由来するスコア同士は直接比較できないことも示された（Fig.~\ref{fig:simulation}c,d）。Supplementary Fig.~3は、このフレームワーク内でのアーキテクチャのハイパーパラメータに対するロバスト性をさらに実証する。
 
-% The observation that scDistill surpasses uncorrected data in DE detection warrants explanation.
-scDistillがDE検出において未補正データを上回るという観察は説明を必要とする。
+% The comparison with uncorrected data is metric- and benchmark-dependent: scDistill improves DE F1 in most simulations, lowers the COVID-19 null false-positive rate, and recovers more aging markers, while its mean thresholded COVID-19 recall is lower than Raw.
+未補正データとの比較は、指標とベンチマークによって異なる。scDistillは多くのシミュレーションでDE F1を改善し、COVID-19のヌル比較では偽陽性率を下げ、老化マーカーをより多く回復した一方、COVID-19の平均閾値付き再現率はRawを下回った。
 % In uncorrected data, residual batch effects introduce spurious variation that inflates false positives.
 未補正データでは、残存バッチ効果が偽陽性を膨張させる偽の変動を導入する。
 % scDistill's teacher removes this batch-driven variation, reducing false positives, while the decoder can act as a denoising layer: by learning a parametric model conditioned on the batch-free latent space, it may smooth stochastic technical noise, sharpening the signal for genuine condition-associated genes.
 scDistillの教師はこのバッチ駆動の変動を除去して偽陽性を減少させ、一方でデコーダはノイズ除去層として機能しうる：バッチフリーの潜在空間に条件付けされたパラメトリックモデルを学習することで、確率的な技術的ノイズを平滑化し、真の条件関連遺伝子のシグナルを鮮明にしうる。
-% We propose that the combination of batch removal (reducing false positives) and expression denoising (enhancing true signal) is a plausible mechanism for surpassing uncorrected data, although a full causal dissection is beyond the scope of this study.
-我々は、バッチ除去（偽陽性の減少）と発現ノイズ除去（真のシグナルの強化）の組み合わせが、未補正データを上回るための妥当な機構であると提案する。ただし、完全な因果関係の解明は本研究の範囲を超える。
+% We propose that the combination of batch removal (reducing false positives) and expression denoising (enhancing true signal) is a plausible mechanism for the gains observed on some metrics and benchmarks; we did not isolate the relative contributions of batch removal and denoising, and a full causal dissection is beyond the scope of this study.
+バッチ除去（偽陽性の減少）と発現ノイズ除去（真のシグナルの強化）の組み合わせは、一部の指標・ベンチマークで観察された改善の妥当な機構と考えられる。ただし、本研究では両者の寄与を分離しておらず、完全な因果関係の解明は範囲外である。
 
 % The practical implications are substantial.
 実用的な意義は大きい。
 % In the COVID-19 case study, scVI produced false positive rates near 50\% and failed to recover the majority of known immune response genes (Fig.~\ref{fig:covid}a,d and Supplementary Fig.~6).
 COVID-19ケーススタディでは、scVIは50\%近い偽陽性率を生じ、既知の免疫応答遺伝子の大部分を回復できなかった（Fig.~\ref{fig:covid}a,dおよびSupplementary Fig.~6）。
-% scDistill reduced the false positive rate to 11.1\% while achieving 93\% recall of validated DE genes, including 100\% recall in CD4$^+$ and CD8$^+$ T cells (Fig.~\ref{fig:covid}d).
-scDistillは偽陽性率を3.5\%に低減しつつ、CD4$^+$およびCD8$^+$ T細胞での94\%の再現率を含む、検証済みDE遺伝子の92\%の再現率を達成した（Fig.~\ref{fig:covid}d）。
-% In the endothelial aging atlas, both scVI and scANVI completely erased the subtle aging signal (0\% recovery of validated markers, and the lowest top-$K$ ranking of markers even before any significance threshold), whereas scDistill recovered 57\% of $\geq 2$-study markers and 66\% of high-confidence $\geq 3$-study markers---recovering more markers than uncorrected data in both cases, albeit at lower precision than Raw's sparser call set---and detected aging-associated pathways including immunosenescence, mitochondrial dysfunction and impaired proteostasis.
-内皮老化アトラスでは、scVIとscANVIの両者が微妙な老化シグナルを完全に消去し（検証済みマーカーの0\%回復であり、いかなる有意性閾値の適用前でもマーカーのtop-$K$ランキングが最低であった）、一方でscDistillは$\geq 2$研究マーカーの57\%および高信頼度の$\geq 3$研究マーカーの66\%を回復し---両ケースとも未補正データより多くのマーカーを回復したが、Rawのより疎なコールセットよりは精度が低かった---免疫老化、ミトコンドリア機能障害、プロテオスタシスの障害を含む老化関連パスウェイを検出した。
+% scDistill had a 55\% mean thresholded recall, with 100\% recall in CD4$^+$ and CD8$^+$ T cells, and a 7.5\% null-comparison FPR (Fig.~\ref{fig:covid}a,d).
+COVID-19解析では、scDistillの平均閾値付き再現率（55\%）はRaw（80\%）より低かったが、CD4$^+$およびCD8$^+$ T細胞では既知遺伝子をすべて検出した。健常者間のヌル比較におけるFPRは7.5\%で、Rawより低かった（Fig.~\ref{fig:covid}a,d）。
+% In the endothelial aging atlas, both scVI and scANVI completely erased the subtle aging signal (0\% recovery of validated markers, and the lowest top-$K$ ranking of markers even before any significance threshold), whereas scDistill recovered 57\% of $\geq 2$-study markers and 66\% of high-confidence $\geq 3$-study markers, more than uncorrected data in both cases (albeit at lower precision than Raw's sparser call set), and detected aging-associated pathways including immunosenescence, mitochondrial dysfunction and impaired proteostasis.
+内皮老化アトラスでは、scVIとscANVIの両者が微妙な老化シグナルを完全に消去し（検証済みマーカーの0\%回復であり、いかなる有意性閾値の適用前でもマーカーのtop-$K$ランキングが最低であった）、一方でscDistillは$\geq 2$研究マーカーの57\%および高信頼度の$\geq 3$研究マーカーの66\%を回復し、両ケースとも未補正データより多くのマーカーを回復し（Rawのより疎なコールセットよりは精度が低かったものの）、免疫老化、ミトコンドリア機能障害、プロテオスタシスの障害を含む老化関連パスウェイを検出した。
 % These results reveal a critical gap in existing evaluation practices: strong performance on integration benchmarks (Supplementary Fig.~2) does not guarantee reliable downstream DE analysis.
 これらの結果は、既存の評価慣行における重大なギャップを明らかにする：統合ベンチマークでの高い性能（Supplementary Fig.~2）は、信頼性のある下流DE解析を保証しない。
-% Existing deep generative models compromise condition-associated variation in opposite but equally problematic ways: scVI and scANVI over-correct and erase biological signal, whereas scDisInFact, which partitions variation into separate latent factors, behaves in opposite directions across datasets---under-calling in the COVID-19 null comparison (false-positive rate 0.5\%) yet over-calling in the aging atlas (1{,}615 genes at 6.6\% precision)---consistent with a fixed detection threshold that does not adapt to dataset signal strength.
-既存の深層生成モデルは、相反するが同程度に問題のある形で条件関連の変動を損なう：scVIとscANVIは過剰補正して生物学的シグナルを消去し、一方で変動を別々の潜在因子に分配するscDisInFactは、データセット間で相反する方向に振る舞う---COVID-19のヌル比較ではコールが過少であり（偽陽性率0.5\%）、老化アトラスではコールが過剰である（1{,}615遺伝子、精度6.6\%）---これはデータセットのシグナル強度に適応しない固定された検出閾値と整合する。
+% Existing deep generative models compromise condition-associated variation in opposite but equally problematic ways: scVI and scANVI over-correct and erase biological signal, whereas scDisInFact, which partitions variation into separate latent factors, behaves in opposite directions across datasets: it under-calls in the COVID-19 null comparison (false-positive rate 0.5\%) yet over-calls in the aging atlas (1{,}615 genes at 6.6\% precision), consistent with a fixed detection threshold that does not adapt to dataset signal strength.
+既存の深層生成モデルは、相反するが同程度に問題のある形で条件関連の変動を損なう：scVIとscANVIは過剰補正して生物学的シグナルを消去し、一方で変動を別々の潜在因子に分配するscDisInFactは、データセット間で相反する方向に振る舞う。すなわち、COVID-19のヌル比較ではコールが過少であり（偽陽性率0.5\%）、老化アトラスではコールが過剰であって（1{,}615遺伝子、精度6.6\%）、これはデータセットのシグナル強度に適応しない固定された検出閾値と整合する。
 % Both failure modes arise from jointly optimizing batch removal and expression reconstruction.
 両方の失敗モードはバッチ除去と発現再構成の同時最適化に起因する。
-% Across these benchmarks, scDistill is, to our knowledge, the only corrected-expression method that improves condition-associated DE detection over uncorrected data without sacrificing specificity: it raises DE F1 above uncorrected data across all simulation scenarios (Fig.~\ref{fig:simulation}a) and, in the COVID-19 study, increases recall (93\% versus 80\%) while simultaneously lowering the false-positive rate (Fig.~\ref{fig:covid}a,d); in the aging atlas it recovers more validated markers than uncorrected data while retaining roughly three times the precision of the only competitor that likewise exceeds uncorrected recall.
-これらのベンチマーク全体にわたり、scDistillは、我々の知る限り、特異性を犠牲にすることなく条件関連のDE検出を未補正データより改善する唯一の補正済み発現手法である：全シミュレーションシナリオでDEのF1を未補正データより向上させ（Fig.~\ref{fig:simulation}a）、COVID-19研究では偽陽性率を同時に低下させつつ再現率を増加させ（93\%対80\%; Fig.~\ref{fig:covid}a,d）、老化アトラスでは未補正データより多くの検証済みマーカーを回復しつつ、同様に未補正データの再現率を上回る唯一の競合手法の約3倍の精度を保持する。
+% Across benchmarks, scDistill's comparison with uncorrected data depends on the metric, while it retains condition-associated signal better than scVI and scANVI in settings where they over-correct.
+ベンチマークを通じた未補正データとの比較は指標によって異なる一方、scVIとscANVIが過剰補正する設定では、scDistillは条件関連シグナルをよりよく保持する。
 
 % The modular teacher--student architecture provides practical advantages.
 モジュラーな教師--学生アーキテクチャは実用的な利点を提供する。

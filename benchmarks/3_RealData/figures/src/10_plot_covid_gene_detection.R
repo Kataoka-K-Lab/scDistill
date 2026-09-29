@@ -54,7 +54,7 @@ heatmap_data <- detection %>%
     # Per-cell-type rows show detected/total; the Average row is the macro-mean of
     # the per-cell-type recalls (not a pooled fraction), so label it as such to avoid
     # a percentage-vs-fraction mismatch.
-    count_label = ifelse(celltype == "Average", "mean of cell types",
+    count_label = ifelse(celltype == "Average", "",
                          sprintf("%d/%d", n_detected, n_covid_genes)),
     # Adaptive text color: white on dark tiles, dark on light tiles
     text_color = ifelse(recall * 100 > 70, "white", "grey20")
@@ -64,8 +64,13 @@ p_recall <- heatmap_data %>%
   ggplot(aes(x = method_label, y = celltype_display, fill = recall * 100)) +
   geom_tile(color = "white", linewidth = 2) +
   # Percentage (large, bold)
-  geom_text(aes(label = pct_label, color = text_color),
+  geom_text(data = function(df) df[!df$is_avg, ],
+            aes(label = pct_label, color = text_color),
             size = 5, fontface = "bold", vjust = -0.1) +
+  # Average row has no fraction below, so vertically center its percentage
+  geom_text(data = function(df) df[df$is_avg, ],
+            aes(label = pct_label, color = text_color),
+            size = 5, fontface = "bold", vjust = 0.5) +
   # Count (smaller, below)
   geom_text(aes(label = count_label, color = text_color),
             size = 3, vjust = 1.5) +
@@ -80,8 +85,8 @@ p_recall <- heatmap_data %>%
   geom_hline(yintercept = 1.5, color = "grey40", linewidth = 0.8) +
   scale_y_discrete(limits = rev) +
   labs(
-    title = "COVID Gene Detection Recall",
-    subtitle = "Literature-curated COVID DEGs | FDR < 0.05 & |LFC| >= 0.5",
+    title = NULL,
+    subtitle = NULL,
     x = NULL, y = NULL
   ) +
   theme_covid(base_size = 12) +
@@ -98,9 +103,9 @@ p_recall <- heatmap_data %>%
   )
 
 ggsave(file.path(OUTPUT_DIR, "fig_covid_recall.pdf"),
-       p_recall, width = 9, height = 5)
+       p_recall, width = fig_dim("fig4d")$w, height = fig_dim("fig4d")$h)
 ggsave(file.path(OUTPUT_DIR, "fig_covid_recall.png"),
-       p_recall, width = 9, height = 5, dpi = 300)
+       p_recall, width = fig_dim("fig4d")$w, height = fig_dim("fig4d")$h, dpi = fig_dim("fig4d")$dpi)
 message("Saved: fig_covid_recall.pdf/png")
 
 # ==============================================================================

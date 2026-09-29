@@ -77,12 +77,12 @@ p2 <- ggplot(time_summary, aes(x = mean_time, y = reorder(teacher_label, -mean_t
   geom_errorbarh(aes(xmin = pmax(0, mean_time - sd_time), xmax = mean_time + sd_time),
                  height = 0.3, color = "grey30") +
   geom_text(aes(label = sprintf("%.1fs", mean_time), color = text_color),
-            x = 0, hjust = -0.1, size = 4.5, fontface = "bold") +
+            x = 0, hjust = -0.1, size = 3.1, fontface = "bold") +
   scale_fill_manual(values = TEACHER_COLORS) +
   scale_color_identity() +
   labs(
-    title = "Average Execution Time Across All Scenarios",
-    subtitle = "Mean ± SD (seconds)",
+    title = NULL,
+    subtitle = NULL,
     x = "Execution Time (seconds)",
     y = NULL
   ) +
@@ -100,9 +100,9 @@ p2 <- ggplot(time_summary, aes(x = mean_time, y = reorder(teacher_label, -mean_t
 
 save_plot(p2, "fig04b_execution_time_summary", width = 10, height = 6)
 ggsave(file.path(FIGURES_DIR, "main", "fig04b_execution_time_summary.pdf"),
-       p2, width = 7, height = 4)
+       p2, width = fig_dim("fig3d")$w, height = fig_dim("fig3d")$h)
 ggsave(file.path(FIGURES_DIR, "main", "fig04b_execution_time_summary.png"),
-       p2, width = 7, height = 4, dpi = 600)
+       p2, width = fig_dim("fig3d")$w, height = fig_dim("fig3d")$h, dpi = fig_dim("fig3d")$dpi)
 message("Saved: main/fig04b_execution_time_summary.pdf/png")
 
 # Boxplot version removed - replaced with bar chart style matching 1_Method_Comparison

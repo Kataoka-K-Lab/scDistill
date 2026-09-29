@@ -102,21 +102,22 @@ study_labels <- c("wilk" = "Wilk", "stephenson" = "Stephenson")
 message("Creating UMAP by cell type...")
 
 p_celltype <- ggplot(umap_plot, aes(x = UMAP1, y = UMAP2, color = celltype)) +
-  geom_point(size = 0.05, alpha = 0.3) +
+  ggrastr::rasterise(geom_point(size = 0.05, alpha = 0.3), dpi = 300) +
   facet_wrap(~method, ncol = 5, scales = "free") +
-  scale_color_manual(values = celltype_colors, labels = celltype_labels, name = "Cell Type") +
-  guides(color = guide_legend(override.aes = list(size = 3, alpha = 1),
-                              ncol = 1)) +
+  scale_color_manual(values = celltype_colors, labels = celltype_labels, name = "Cell type") +
+  guides(color = guide_legend(override.aes = list(size = 2.4, alpha = 1),
+                              ncol = 2, byrow = TRUE)) +
   labs(x = "UMAP1", y = "UMAP2") +
   theme_bw(base_size = 12) +
   theme(
     legend.position = "right",
-    legend.text = element_text(size = 9),
-    legend.title = element_text(size = 10, face = "bold"),
-    legend.key.size = unit(0.4, "cm"),
+    legend.text = element_text(size = 8),
+    legend.title = element_text(size = 9, face = "bold"),
+    legend.key.size = unit(0.3, "cm"),
+    legend.spacing.y = unit(0.02, "cm"),
     legend.margin = margin(0, 2, 0, 2),
     strip.background = element_rect(fill = "gray95"),
-    strip.text = element_text(face = "bold", size = 14),
+    strip.text = element_text(face = "bold", size = 13),
     axis.title = element_text(size = 11),
     panel.grid = element_blank(),
     axis.text = element_blank(),
@@ -129,7 +130,7 @@ p_celltype <- ggplot(umap_plot, aes(x = UMAP1, y = UMAP2, color = celltype)) +
 message("Creating UMAP by study...")
 
 p_study <- ggplot(umap_plot, aes(x = UMAP1, y = UMAP2, color = study)) +
-  geom_point(size = 0.05, alpha = 0.3) +
+  ggrastr::rasterise(geom_point(size = 0.05, alpha = 0.3), dpi = 300) +
   facet_wrap(~method, ncol = 5, scales = "free") +
   scale_color_manual(values = study_colors, labels = study_labels, name = "Study") +
   guides(color = guide_legend(override.aes = list(size = 3, alpha = 1))) +
@@ -142,7 +143,7 @@ p_study <- ggplot(umap_plot, aes(x = UMAP1, y = UMAP2, color = study)) +
     legend.key.size = unit(0.4, "cm"),
     legend.margin = margin(0, 2, 0, 2),
     strip.background = element_rect(fill = "gray95"),
-    strip.text = element_text(face = "bold", size = 14),
+    strip.text = element_text(face = "bold", size = 13),
     axis.title = element_text(size = 11),
     panel.grid = element_blank(),
     axis.text = element_blank(),
@@ -157,9 +158,9 @@ message("Creating combined UMAP panel...")
 p_combined <- p_celltype / p_study
 
 ggsave(file.path(OUT_DIR, "fig05_umap_combined.pdf"), p_combined,
-       width = 15, height = 6.5)
+       width = fig_dim("fig4c")$w, height = fig_dim("fig4c")$h)
 ggsave(file.path(OUT_DIR, "fig05_umap_combined.png"), p_combined,
-       width = 15, height = 6.5, dpi = 400)
+       width = fig_dim("fig4c")$w, height = fig_dim("fig4c")$h, dpi = fig_dim("fig4c")$dpi)
 message("Saved: fig05_umap_combined.pdf/png")
 
 message("\nDone!")

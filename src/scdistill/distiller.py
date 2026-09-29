@@ -623,14 +623,15 @@ class Distiller:
         fdr_threshold: float = 0.05,
         idx: Optional[np.ndarray] = None,
     ) -> pd.DataFrame:
-        """Pseudobulk DESeq2 differential expression analysis.
+        """Differential expression analysis on corrected expression.
 
-        Wrapper around scdistill.de.differential_expression. scDistill ships a
-        single, benchmarked DE method: sample-level pseudobulk with DESeq2.
+        Wrapper around scdistill.de.differential_expression. Corrected
+        log2(CPM+1) expression is averaged within each sample and tested with
+        the Wilcoxon rank-sum test.
 
-        LFC Convention: LFC = log2(group1 / group2)
-        - Positive LFC: higher in group1
-        - Negative LFC: higher in group2
+        Effect difference is mean corrected log2(CPM+1) in group1 minus group2.
+        - Positive values: higher mean expression in group1
+        - Negative values: higher mean expression in group2
 
         Parameters
         ----------
@@ -641,7 +642,7 @@ class Distiller:
         group2 : str
             Reference group (denominator in fold change).
         sample_key : str
-            Column for sample/donor IDs. Required for pseudobulk DE.
+            Column for sample/donor IDs. Required for sample-level DE.
         how : PseudobulkConfig, optional
             DE configuration. If None, uses PseudobulkConfig().
         fdr_threshold : float, default=0.05
@@ -692,9 +693,9 @@ class Distiller:
                 f"how must be a PseudobulkConfig or None. Got {type(how).__name__}"
             )
 
-        # Sample labels are required for pseudobulk DESeq2
+        # Sample labels are required for sample-level Wilcoxon DE
         if sample_key is None:
-            raise ValueError("sample_key is required for pseudobulk DESeq2 DE")
+            raise ValueError("sample_key is required for sample-level DE")
         sample_labels = self.adata.obs[sample_key].values
 
         # Call de.differential_expression

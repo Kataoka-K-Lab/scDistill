@@ -7,6 +7,7 @@
 
 library(tidyverse)
 library(patchwork)
+source(here::here("benchmarks/figure_config.R"))
 
 BASE_DIR <- here::here("benchmarks/5_Method_Digging")
 DATA_DIR <- file.path(BASE_DIR, "data")
@@ -148,9 +149,9 @@ p_combined <- p_combined +
   )
 
 ggsave(file.path(OUTPUT_DIR, "figS7_hyperparameter_sensitivity.pdf"),
-       p_combined, width = 15, height = 11)
+       p_combined, width = fig_dim("figS3")$w, height = fig_dim("figS3")$h)
 ggsave(file.path(OUTPUT_DIR, "figS7_hyperparameter_sensitivity.png"),
-       p_combined, width = 15, height = 11, dpi = 300)
+       p_combined, width = fig_dim("figS3")$w, height = fig_dim("figS3")$h, dpi = fig_dim("figS3")$dpi)
 message("Saved: figS7_hyperparameter_sensitivity.pdf/png")
 
 message("\nSupplementary Figure 7 complete!")

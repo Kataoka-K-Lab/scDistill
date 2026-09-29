@@ -6,6 +6,7 @@
 
 library(tidyverse)
 library(patchwork)
+source(here::here("benchmarks/figure_config.R"))
 library(ggsci)
 
 # ------------------------------------------------------------------------------
@@ -222,16 +223,18 @@ create_density_with_snr <- function() {
       theme_bw(base_size = 12) +
       theme(
         legend.position = "bottom",
-        plot.title = element_text(face = "bold", hjust = 0.5, size = 11)
+        plot.title = element_text(face = "bold", hjust = 0.5, size = 11),
+        axis.text.y = element_blank(),
+        axis.ticks.y = element_blank()
       ) +
-      scale_x_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.25)) +
+      scale_x_continuous(limits = c(0, 1), breaks = c(0, 0.5, 1)) +
       scale_y_continuous(expand = expansion(mult = c(0, 0.05)))
   }
 
-  p1 <- create_single_density("scVI", "Confidence Score\n(proba_de)")
-  p2 <- create_single_density("scANVI", "Confidence Score\n(proba_de)")
-  p3 <- create_single_density("scDisInFact", "Confidence Score\n(gene_score)")
-  p4 <- create_single_density("scDistill", "Confidence Score\n(1 - FDR)")
+  p1 <- create_single_density("scVI", "Score\n(proba_de)")
+  p2 <- create_single_density("scANVI", "Score\n(proba_de)")
+  p3 <- create_single_density("scDisInFact", "Score\n(gene_score)")
+  p4 <- create_single_density("scDistill", "Score\n(1 - FDR)")
 
   # S/N bar plot
   p_snr <- ggplot(snr_stats, aes(x = method, y = snr, fill = method)) +
@@ -241,7 +244,7 @@ create_density_with_snr <- function() {
     labs(
       x = NULL,
       y = "S/N Ratio",
-      title = "S/N Ratio"
+      title = NULL
     ) +
     theme_bw(base_size = 12) +
     theme(
@@ -256,7 +259,7 @@ create_density_with_snr <- function() {
     plot_layout(guides = "collect") &
     theme(legend.position = "bottom")
 
-  list(density = p_density, snr = p_snr)
+  list(density = p_density, snr = p_snr, d1 = p1, d2 = p2, d3 = p3, d4 = p4)
 }
 
 plots <- create_density_with_snr()
@@ -266,16 +269,16 @@ dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
 # Density plot (2x2)
 ggsave(file.path(OUT_DIR, "fig03_confidence_density.pdf"),
-       plots$density, width = 5, height = 5)
+       plots$density, width = fig_dim("fig2c")$w, height = fig_dim("fig2c")$h)
 ggsave(file.path(OUT_DIR, "fig03_confidence_density.png"),
-       plots$density, width = 5, height = 5, dpi = 600)
+       plots$density, width = fig_dim("fig2c")$w, height = fig_dim("fig2c")$h, dpi = fig_dim("fig2c")$dpi)
 message("Saved: fig03_confidence_density.pdf/png")
 
 # S/N Ratio bar plot
 ggsave(file.path(OUT_DIR, "fig03_snr_barplot.pdf"),
-       plots$snr, width = 3.5, height = 3.5)
+       plots$snr, width = fig_dim("fig2d")$w, height = fig_dim("fig2d")$h)
 ggsave(file.path(OUT_DIR, "fig03_snr_barplot.png"),
-       plots$snr, width = 3.5, height = 3.5, dpi = 600)
+       plots$snr, width = fig_dim("fig2d")$w, height = fig_dim("fig2d")$h, dpi = fig_dim("fig2d")$dpi)
 message("Saved: fig03_snr_barplot.pdf/png")
 
 # ------------------------------------------------------------------------------

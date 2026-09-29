@@ -1,4 +1,4 @@
-\begin{thebibliography}{33}
+\begin{thebibliography}{34}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
@@ -55,6 +55,36 @@ W~Evan Johnson, Cheng Li, and Ariel Rabinovic.
   {Bayes} methods.
 \newblock \emph{Biostatistics}, 8\penalty0 (1):\penalty0 118--127, 2007.
 
+\bibitem[Luecken et~al.(2022)Luecken, B{\"u}ttner, Chaichoompu, Danese,
+  Interlandi, M{\"u}ller, Strobl, Zappia, Dugas, K{\"u}hnel,
+  et~al.]{luecken2022benchmarking}
+Malte~D Luecken, Maren B{\"u}ttner, Kridsadakorn Chaichoompu, Anna Danese,
+  Marta Interlandi, Michaela~F M{\"u}ller, Daniel~C Strobl, Luke Zappia, Martin
+  Dugas, Mark K{\"u}hnel, et~al.
+\newblock Benchmarking atlas-level data integration in single-cell genomics.
+\newblock \emph{Nature Methods}, 19\penalty0 (1):\penalty0 41--50, 2022.
+
+\bibitem[B{\"u}ttner et~al.(2019)B{\"u}ttner, Miao, Wolf, Teichmann, and
+  Theis]{buttner2019test}
+Maren B{\"u}ttner, Zhichao Miao, F~Alexander Wolf, Sarah~A Teichmann, and
+  Fabian~J Theis.
+\newblock A test metric for assessing single-cell {RNA}-seq batch correction.
+\newblock \emph{Nature Methods}, 16\penalty0 (1):\penalty0 43--49, 2019.
+
+\bibitem[Nguyen et~al.(2023)Nguyen, Baik, Yoon, Park, and
+  Nam]{nguyen2023benchmarking}
+Hai C~T Nguyen, Bukyung Baik, Sora Yoon, Taesung Park, and Dougu Nam.
+\newblock Benchmarking integration of single-cell differential expression.
+\newblock \emph{Nature Communications}, 14\penalty0 (1):\penalty0 1570, 2023.
+
+\bibitem[Argelaguet et~al.(2021)Argelaguet, Cuomo, Stegle, and
+  Marioni]{argelaguet2021computational}
+Ricard Argelaguet, Anna S~E Cuomo, Oliver Stegle, and John~C Marioni.
+\newblock Computational principles and challenges in single-cell data
+  integration.
+\newblock \emph{Nature Biotechnology}, 39\penalty0 (10):\penalty0 1202--1215,
+  2021.
+
 \bibitem[Lopez et~al.(2018)Lopez, Regier, Cole, Jordan, and
   Yosef]{lopez2018deep}
 Romain Lopez, Jeffrey Regier, Michael~B Cole, Michael~I Jordan, and Nir Yosef.
@@ -77,29 +107,6 @@ Ziqi Zhang, Xinye Zhao, Mehak Bindra, Peng Qiu, and Xiuwei Zhang.
   of multi-batch multi-condition single-cell {RNA}-sequencing data.
 \newblock \emph{Nature Communications}, 15\penalty0 (1):\penalty0 912, 2024.
 \newblock \doi{10.1038/s41467-024-45227-w}.
-
-\bibitem[Luecken et~al.(2022)Luecken, B{\"u}ttner, Chaichoompu, Danese,
-  Interlandi, M{\"u}ller, Strobl, Zappia, Dugas, K{\"u}hnel,
-  et~al.]{luecken2022benchmarking}
-Malte~D Luecken, Maren B{\"u}ttner, Kridsadakorn Chaichoompu, Anna Danese,
-  Marta Interlandi, Michaela~F M{\"u}ller, Daniel~C Strobl, Luke Zappia, Martin
-  Dugas, Mark K{\"u}hnel, et~al.
-\newblock Benchmarking atlas-level data integration in single-cell genomics.
-\newblock \emph{Nature Methods}, 19\penalty0 (1):\penalty0 41--50, 2022.
-
-\bibitem[Nguyen et~al.(2023)Nguyen, Baik, Yoon, Park, and
-  Nam]{nguyen2023benchmarking}
-Hai C~T Nguyen, Bukyung Baik, Sora Yoon, Taesung Park, and Dougu Nam.
-\newblock Benchmarking integration of single-cell differential expression.
-\newblock \emph{Nature Communications}, 14\penalty0 (1):\penalty0 1570, 2023.
-
-\bibitem[Argelaguet et~al.(2021)Argelaguet, Cuomo, Stegle, and
-  Marioni]{argelaguet2021computational}
-Ricard Argelaguet, Anna S~E Cuomo, Oliver Stegle, and John~C Marioni.
-\newblock Computational principles and challenges in single-cell data
-  integration.
-\newblock \emph{Nature Biotechnology}, 39\penalty0 (10):\penalty0 1202--1215,
-  2021.
 
 \bibitem[Hinton et~al.(2015)Hinton, Vinyals, and Dean]{hinton2015distilling}
 Geoffrey Hinton, Oriol Vinyals, and Jeff Dean.

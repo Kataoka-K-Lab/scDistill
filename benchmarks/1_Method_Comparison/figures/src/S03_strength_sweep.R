@@ -14,7 +14,7 @@ source(here::here("benchmarks/1_Method_Comparison/figures/src/00_setup.R"))
 OUTPUT_DIR <- file.path(FIGURES_DIR, "supplementary")
 dir.create(OUTPUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
-BASE_SIZE <- 16
+BASE_SIZE <- 12
 
 # ------------------------------------------------------------------------------
 # Load grid scenario results
@@ -97,15 +97,15 @@ p_combined <- (p_bc | p_bio) +
 
 p_combined <- p_combined +
   plot_annotation(
-    title = "Integration metrics vs batch effect strength (biological signal fixed at medium)",
+    title = "Integration metrics vs batch effect strength\n(biological signal fixed at medium)",
     theme = theme(plot.title = element_text(face = "bold",
                                             size = BASE_SIZE + 2, hjust = 0.5))
   )
 
 ggsave(file.path(OUTPUT_DIR, "figS1_integration_sweep.pdf"),
-       p_combined, width = 14, height = 6.5)
+       p_combined, width = fig_dim("figS2c")$w, height = fig_dim("figS2c")$h)
 ggsave(file.path(OUTPUT_DIR, "figS1_integration_sweep.png"),
-       p_combined, width = 14, height = 6.5, dpi = 300)
+       p_combined, width = fig_dim("figS2c")$w, height = fig_dim("figS2c")$h, dpi = fig_dim("figS2c")$dpi)
 message("Saved: figS1_integration_sweep.pdf/png")
 
 # Cleanup superseded outputs (the old split/truncated sweeps).

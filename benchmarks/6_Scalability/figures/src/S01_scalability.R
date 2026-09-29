@@ -11,6 +11,7 @@
 
 library(tidyverse)
 library(patchwork)
+source(here::here("benchmarks/figure_config.R"))
 
 BASE_DIR    <- here::here("benchmarks/6_Scalability")
 DATA_PATH   <- file.path(BASE_DIR, "results/scalability_main.csv")
@@ -115,8 +116,8 @@ p_combined <- p_combined +
   )
 
 ggsave(file.path(OUTPUT_DIR, "figS1_scalability.pdf"),
-       p_combined, width = 16, height = 7)
+       p_combined, width = fig_dim("figS1")$w, height = fig_dim("figS1")$h)
 ggsave(file.path(OUTPUT_DIR, "figS1_scalability.png"),
-       p_combined, width = 16, height = 7, dpi = 300)
+       p_combined, width = fig_dim("figS1")$w, height = fig_dim("figS1")$h, dpi = fig_dim("figS1")$dpi)
 
 message("Saved: figS1_scalability.pdf/png")

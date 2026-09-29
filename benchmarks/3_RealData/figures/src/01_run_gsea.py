@@ -20,7 +20,8 @@ BASE_DIR = Path(__file__).parent.parent.parent  # benchmarks/3_RealData
 RESULTS_DIR = BASE_DIR / "results" / "covid"
 GSEA_DIR = RESULTS_DIR / "gsea_results"
 
-METHODS = ["raw", "scdistill_pearson", "scvi"]
+# scGen is intentionally excluded from the COVID GSEA comparison.
+METHODS = ["raw", "scdistill_pearson", "scvi", "scanvi", "scdisinfact"]
 CELLTYPES = ["Monocyte", "CD8_T", "CD4_T", "B", "NK"]
 
 # COVID-relevant pathway keywords for filtering
@@ -47,6 +48,11 @@ def load_de_results(method: str, celltype: str) -> pd.DataFrame | None:
         return None
 
     df = pd.read_csv(de_path)
+
+    # Model-based methods (scDistill/scANVI/scDisInFact) write the LFC column as
+    # 'lfc_mean'; standardize to 'lfc' so they aren't silently dropped.
+    if "lfc_mean" in df.columns and "lfc" not in df.columns:
+        df = df.rename(columns={"lfc_mean": "lfc"})
 
     # Ensure we have gene and lfc columns
     if "gene" not in df.columns or "lfc" not in df.columns:

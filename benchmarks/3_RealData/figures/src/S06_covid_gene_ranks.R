@@ -52,9 +52,9 @@ p_ranks <- rank_sig %>%
   )
 
 ggsave(file.path(OUTPUT_DIR, "figS4_covid_gene_ranks.pdf"),
-       p_ranks, width = 18, height = 6)
+       p_ranks, width = fig_dim("figS6b")$w, height = fig_dim("figS6b")$h)
 ggsave(file.path(OUTPUT_DIR, "figS4_covid_gene_ranks.png"),
-       p_ranks, width = 18, height = 6, dpi = 300)
+       p_ranks, width = fig_dim("figS6b")$w, height = fig_dim("figS6b")$h, dpi = fig_dim("figS6b")$dpi)
 message("Saved: figS4_covid_gene_ranks.pdf/png")
 
 for (stem in c("fig_covid_gene_ranks")) {

@@ -4,6 +4,36 @@
 
 source(here::here("benchmarks/1_Method_Comparison/figures/src/00_setup.R"))
 
+# Strength factor levels (shared convention; mirrors 2_Teachers/figures/src/00_setup.R).
+# Defined defensively here because 1_Method_Comparison/00_setup.R does not set them.
+if (!exists("BATCH_LEVELS")) BATCH_LEVELS <- c("weak", "medium", "strong")
+if (!exists("BIO_LEVELS"))   BIO_LEVELS   <- c("weak", "medium", "strong")
+
+# theme_benchmark / save_plot are defined in 2_Teachers/figures/src/00_setup.R but
+# not in this benchmark's setup; replicate them defensively so the script is
+# self-contained.
+if (!exists("theme_benchmark")) {
+  theme_benchmark <- function(base_size = 11) {
+    theme_bw(base_size = base_size) +
+      theme(
+        panel.grid.minor = element_blank(),
+        strip.background = element_rect(fill = "grey95", color = NA),
+        strip.text = element_text(face = "bold"),
+        legend.position = "bottom",
+        plot.title = element_text(face = "bold", hjust = 0.5)
+      )
+  }
+}
+if (!exists("save_plot")) {
+  save_plot <- function(p, filename, width = 10, height = 8, subdir = NULL) {
+    outdir <- if (!is.null(subdir)) file.path(FIGURES_DIR, subdir) else FIGURES_DIR
+    dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
+    ggsave(file.path(outdir, paste0(filename, ".pdf")), p, width = width, height = height)
+    ggsave(file.path(outdir, paste0(filename, ".png")), p, width = width, height = height, dpi = 600)
+    message("Saved: ", filename, ".pdf/png")
+  }
+}
+
 # ------------------------------------------------------------------------------
 # Strength definitions for figure captions
 # ------------------------------------------------------------------------------
@@ -289,16 +319,17 @@ create_batch_sweep_de <- function(df) {
                           color = method_label, group = method_label)) +
     geom_line(linewidth = 1) +
     geom_point(size = 3) +
-    scale_color_manual(values = de_sweep_colors, name = "Method") +
+    scale_color_manual(values = de_sweep_colors, name = NULL) +
     scale_y_continuous(limits = c(0, 1)) +
     labs(
-      x = "Batch Effect Strength",
+      x = "Batch strength",
       y = "DE F1 Score",
-      title = "DE F1 vs Batch Strength",
-      subtitle = "Biological signal fixed at Medium"
+      title = NULL,
+      subtitle = NULL
     ) +
     theme_benchmark() +
-    theme(legend.position = "right")
+    theme(legend.position = "right",
+          axis.text.x = element_text(angle = 45, hjust = 1))
 }
 
 create_bio_sweep_de <- function(df) {
@@ -309,16 +340,17 @@ create_bio_sweep_de <- function(df) {
                           color = method_label, group = method_label)) +
     geom_line(linewidth = 1) +
     geom_point(size = 3) +
-    scale_color_manual(values = de_sweep_colors, name = "Method") +
+    scale_color_manual(values = de_sweep_colors, name = NULL) +
     scale_y_continuous(limits = c(0, 1)) +
     labs(
-      x = "Biological Signal Strength",
+      x = "Bio strength",
       y = "DE F1 Score",
-      title = "DE F1 vs Biological Signal",
-      subtitle = "Batch effect fixed at Medium"
+      title = NULL,
+      subtitle = NULL
     ) +
     theme_benchmark() +
-    theme(legend.position = "right")
+    theme(legend.position = "right",
+          axis.text.x = element_text(angle = 45, hjust = 1))
 }
 
 p_batch_de <- create_batch_sweep_de(de_sweep_data)
@@ -327,9 +359,10 @@ p_bio_de <- create_bio_sweep_de(de_sweep_data)
 if (!is.null(p_batch_de) && !is.null(p_bio_de)) {
   p_de_sweep <- p_batch_de + p_bio_de +
     plot_layout(guides = "collect") &
-    theme(legend.position = "bottom")
+    theme(legend.position = "bottom") &
+    guides(color = guide_legend(nrow = 2))
 
-  save_plot(p_de_sweep, "main/fig10_de_f1_sweep", width = 7, height = 3.5)
+  save_plot(p_de_sweep, "main/fig10_de_f1_sweep", width = fig_dim("fig2b")$w, height = fig_dim("fig2b")$h)
 }
 
 # --- DE F1 Heatmap (Native) ---

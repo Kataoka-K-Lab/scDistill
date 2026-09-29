@@ -131,9 +131,9 @@ p_combined <- p_combined +
   )
 
 ggsave(file.path(OUTPUT_DIR, "figS1_submetrics_heatmap.pdf"),
-       p_combined, width = 15, height = 8)
+       p_combined, width = fig_dim("figS2a")$w, height = fig_dim("figS2a")$h)
 ggsave(file.path(OUTPUT_DIR, "figS1_submetrics_heatmap.png"),
-       p_combined, width = 15, height = 8, dpi = 300)
+       p_combined, width = fig_dim("figS2a")$w, height = fig_dim("figS2a")$h, dpi = fig_dim("figS2a")$dpi)
 message("Saved: figS1_submetrics_heatmap.pdf/png")
 
 # Cleanup deprecated per-scenario output if it exists

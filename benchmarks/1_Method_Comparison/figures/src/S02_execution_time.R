@@ -9,7 +9,7 @@ source(here::here("benchmarks/1_Method_Comparison/figures/src/00_setup.R"))
 OUTPUT_DIR <- file.path(FIGURES_DIR, "supplementary")
 dir.create(OUTPUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
-BASE_SIZE <- 16
+BASE_SIZE <- 12
 
 # ------------------------------------------------------------------------------
 # Load benchmark results
@@ -94,9 +94,9 @@ p_facet <- ggplot(df, aes(x = method_label, y = training_time, fill = method_lab
   )
 
 ggsave(file.path(OUTPUT_DIR, "figS1_execution_time.pdf"),
-       p_facet, width = 16, height = 10)
+       p_facet, width = fig_dim("figS2b")$w, height = fig_dim("figS2b")$h)
 ggsave(file.path(OUTPUT_DIR, "figS1_execution_time.png"),
-       p_facet, width = 16, height = 10, dpi = 300)
+       p_facet, width = fig_dim("figS2b")$w, height = fig_dim("figS2b")$h, dpi = fig_dim("figS2b")$dpi)
 message("Saved: figS1_execution_time.pdf/png")
 
 # Cleanup deprecated alternate filename if present

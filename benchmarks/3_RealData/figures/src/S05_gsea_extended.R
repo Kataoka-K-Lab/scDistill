@@ -28,12 +28,15 @@ if (!file.exists(gsea_path)) {
 }
 stopifnot(file.exists(gsea_path))
 
+# scGen is intentionally excluded from the COVID GSEA comparison.
 gsea <- read_csv(gsea_path, show_col_types = FALSE) %>%
   filter(!grepl("scgen", method, ignore.case = TRUE)) %>%
   mutate(
     method_label = case_when(
       grepl("scdistill", method) ~ "scDistill",
       method == "scvi" ~ "scVI",
+      method == "scanvi" ~ "scANVI",
+      method == "scdisinfact" ~ "scDisInFact",
       method == "raw" ~ "Raw",
       TRUE ~ method
     )
@@ -61,7 +64,7 @@ covid_pathways <- c(
   "Unfolded Protein Response"
 )
 
-method_order <- c("Raw", "scDistill", "scVI")
+method_order <- c("Raw", "scDistill", "scVI", "scANVI", "scDisInFact")
 
 base_theme <- theme_bw(base_size = BASE_SIZE) +
   theme(
@@ -106,15 +109,15 @@ p_nes <- ggplot(gsea_covid,
                        na.value = "grey92") +
   labs(
     title = "GSEA on COVID-19 MSigDB Hallmark gene sets (literature-curated subset)",
-    subtitle = "Normalized enrichment scores (* = FDR < 0.25); grey = gene set not enriched in this comparison.",
+    subtitle = "Normalized enrichment scores (* = FDR < 0.25); grey = not enriched or not tested (no DE genes).",
     x = NULL, y = NULL
   ) +
   base_theme
 
 ggsave(file.path(OUTPUT_DIR, "figS5_gsea_extended_nes.pdf"),
-       p_nes, width = 18, height = 9)
+       p_nes, width = fig_dim("figS7a")$w, height = fig_dim("figS7a")$h)
 ggsave(file.path(OUTPUT_DIR, "figS5_gsea_extended_nes.png"),
-       p_nes, width = 18, height = 9, dpi = 300)
+       p_nes, width = fig_dim("figS7a")$w, height = fig_dim("figS7a")$h, dpi = fig_dim("figS7a")$dpi)
 message("Saved: figS5_gsea_extended_nes.pdf/png")
 
 # NOTE: the method-level dot-summary panel was removed; every quantity in it is
@@ -175,9 +178,9 @@ p_counts <- ggplot(pathway_counts,
   )
 
 ggsave(file.path(OUTPUT_DIR, "figS5_pathway_counts.pdf"),
-       p_counts, width = 18, height = 6)
+       p_counts, width = fig_dim("figS7b")$w, height = fig_dim("figS7b")$h)
 ggsave(file.path(OUTPUT_DIR, "figS5_pathway_counts.png"),
-       p_counts, width = 18, height = 6, dpi = 300)
+       p_counts, width = fig_dim("figS7b")$w, height = fig_dim("figS7b")$h, dpi = fig_dim("figS7b")$dpi)
 message("Saved: figS5_pathway_counts.pdf/png")
 
 message("\nSupplementary Figure 5 complete!")

@@ -11,8 +11,10 @@ library(ggtext)
 OUT_DIR <- file.path(FIGURES_DIR, "main")
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
-# Methods with inverted LFC (per-celltype DE files)
-LFC_FLIP_METHODS <- c("scanvi", "scdisinfact")
+# LFC sign is now correct at the source for every method: runner.py uses the
+# treatment (covid) group as the LFC numerator, and the pre-existing DE files for
+# scDistill/scANVI/scDisInFact were retro-corrected by fix_de_lfc_sign.py. So no
+# per-method flip is applied here anymore (doing so would re-invert the sign).
 
 # Native is_de methods (use pre-computed is_de column)
 NATIVE_IS_DE <- c("scvi", "scanvi", "scdisinfact")
@@ -41,11 +43,6 @@ for (method in METHODS) {
     # Standardize LFC
     if ("lfc_mean" %in% names(de) && !"lfc" %in% names(de)) {
       de <- de %>% dplyr::rename(lfc = lfc_mean)
-    }
-
-    # Flip LFC for inverted methods
-    if (method %in% LFC_FLIP_METHODS) {
-      de <- de %>% mutate(lfc = -lfc)
     }
 
     # Determine significance
@@ -219,8 +216,8 @@ p <- ggplot(plot_df, aes(x = method, y = Description)) +
     panel.grid.minor = element_blank()
   )
 
-ggsave(file.path(OUT_DIR, "fig_go_dotplot.pdf"), p, width = 8, height = 5.5)
-ggsave(file.path(OUT_DIR, "fig_go_dotplot.png"), p, width = 8, height = 5.5, dpi = 300)
+ggsave(file.path(OUT_DIR, "fig_go_dotplot.pdf"), p, width = fig_dim("fig4b")$w, height = fig_dim("fig4b")$h)
+ggsave(file.path(OUT_DIR, "fig_go_dotplot.png"), p, width = fig_dim("fig4b")$w, height = fig_dim("fig4b")$h, dpi = fig_dim("fig4b")$dpi)
 message("Saved: fig_go_dotplot.pdf/png")
 
 message("\nDone!")

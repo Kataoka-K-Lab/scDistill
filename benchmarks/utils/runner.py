@@ -696,11 +696,22 @@ class BenchmarkRunner:
         if len(conditions) != 2:
             raise ValueError(f"Expected 2 conditions, got {len(conditions)}")
 
-        # Sort conditions: treatment first (idx1), control second (idx2)
-        # Convention: LFC = log2(treatment / control)
-        # 'treated' > 'control' alphabetically, so reverse sort
-        sorted_conds = sorted([str(c) for c in conditions], reverse=True)
-        group1, group2 = sorted_conds[0], sorted_conds[1]  # group1=treated, group2=control
+        # Order so the disease/treatment group is the LFC numerator
+        # (LFC = log2(treatment / control); positive = up in disease/covid).
+        # NOTE: a previous reverse-alphabetical sort put "healthy" before "covid"
+        # for the COVID dataset, silently inverting every LFC sign. Identify the
+        # treatment group explicitly instead.
+        conds = sorted(str(c) for c in conditions)  # deterministic fallback order
+        treat_tokens = ("covid", "disease", "case", "patient", "stim",
+                        "treat", "old", "aged", "tumor", "tumour", "cancer")
+        treatment = next(
+            (c for c in conds if any(t in c.lower() for t in treat_tokens)), None
+        )
+        if treatment is not None:
+            group1 = treatment
+            group2 = next(c for c in conds if c != treatment)
+        else:
+            group1, group2 = conds[0], conds[1]
 
         # Get DE method type from wrapper
         de_method = getattr(wrapper, "de_method", "scdistill_bayesian")
@@ -789,7 +800,7 @@ class BenchmarkRunner:
             group1=group1,
             group2=group2,
             sample_key=sample_key,
-            how=PseudobulkConfig(method='deseq2', min_cells_per_sample=5),
+            how=PseudobulkConfig(method='wilcoxon', min_cells_per_sample=5),
             fdr_threshold=self.config.fdr_threshold,
             idx=idx,
         )
@@ -799,7 +810,7 @@ class BenchmarkRunner:
         de_df["is_de"] = de_df["is_de"] & (de_df["lfc"].abs() >= lfc_threshold)
 
         n_de = de_df["is_de"].sum()
-        log.info(f"    DE genes detected (DESeq2, |LFC|>={lfc_threshold}): {n_de}")
+        log.info(f"    DE genes detected (Wilcoxon, |LFC|>={lfc_threshold}): {n_de}")
 
         # Return full DE results with all columns
         # Rename 'lfc' to 'lfc_mean' for consistency with other methods
@@ -1213,10 +1224,22 @@ class BenchmarkRunner:
         if len(conditions) != 2:
             log.warning(f"  Expected 2 conditions, found {len(conditions)}. Skipping per-celltype DE.")
             return {}
-        # Sort: treatment first (idx1), control second (idx2)
-        # Convention: LFC = log2(treatment / control)
-        sorted_conds = sorted([str(c) for c in conditions], reverse=True)
-        group1, group2 = sorted_conds[0], sorted_conds[1]
+        # Order so the disease/treatment group is the LFC numerator
+        # (LFC = log2(treatment / control); positive = up in disease/covid).
+        # NOTE: a previous reverse-alphabetical sort put "healthy" before "covid"
+        # for the COVID dataset, silently inverting every LFC sign. Identify the
+        # treatment group explicitly instead.
+        conds = sorted(str(c) for c in conditions)  # deterministic fallback order
+        treat_tokens = ("covid", "disease", "case", "patient", "stim",
+                        "treat", "old", "aged", "tumor", "tumour", "cancer")
+        treatment = next(
+            (c for c in conds if any(t in c.lower() for t in treat_tokens)), None
+        )
+        if treatment is not None:
+            group1 = treatment
+            group2 = next(c for c in conds if c != treatment)
+        else:
+            group1, group2 = conds[0], conds[1]
 
         log.info(f"  Running per-celltype DE ({group1} vs {group2})...")
         log.info(f"    Cell types: {major_celltypes}")
@@ -1262,7 +1285,7 @@ class BenchmarkRunner:
                     # Pass cell indices to scDistill for proper subsetting
                     de_df = self._run_scdistill_bayesian_de(wrapper, adata_ct, group1, group2, idx=cell_idx)
                 elif de_method == "scdistill_pseudobulk":
-                    # Pass cell indices so pseudobulk DESeq2 runs within this cell type
+                    # Pass cell indices so sample-level Wilcoxon runs within this cell type
                     de_df = self._run_scdistill_pseudobulk_de(wrapper, adata_ct, group1, group2, idx=cell_idx)
                 elif de_method == "scvi_native":
                     de_df = self._run_scvi_native_de(wrapper, adata_ct, group1, group2)

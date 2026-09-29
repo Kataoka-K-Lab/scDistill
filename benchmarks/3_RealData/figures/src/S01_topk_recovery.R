@@ -8,7 +8,7 @@ source(here::here("benchmarks/3_RealData/figures/src/00_setup.R"))
 OUTPUT_DIR <- file.path(FIGURES_DIR, "supplementary")
 dir.create(OUTPUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
-BASE_SIZE <- 16
+BASE_SIZE <- 12
 
 DETECTION_DIR <- file.path(RESULTS_DIR, "covid_gene_detection")
 
@@ -58,9 +58,9 @@ p_topk <- topk %>%
   )
 
 ggsave(file.path(OUTPUT_DIR, "figS4_topk_recovery.pdf"),
-       p_topk, width = 18, height = 6)
+       p_topk, width = fig_dim("figS6d")$w, height = fig_dim("figS6d")$h)
 ggsave(file.path(OUTPUT_DIR, "figS4_topk_recovery.png"),
-       p_topk, width = 18, height = 6, dpi = 300)
+       p_topk, width = fig_dim("figS6d")$w, height = fig_dim("figS6d")$h, dpi = fig_dim("figS6d")$dpi)
 message("Saved: figS4_topk_recovery.pdf/png")
 
 # Cleanup deprecated outputs

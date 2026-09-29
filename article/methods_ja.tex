@@ -43,8 +43,8 @@ $\tilde{\mathbf{X}}$にPCAを適用して低次元埋め込み$\mathbf{Z}_\text{
 教師はすべてのバッチ対に対して$P(\mathbf{Z}^* \mid b = b_1) \approx P(\mathbf{Z}^* \mid b = b_2)$を保証する。
 % This PCA step serves as a critical information bottleneck.
 このPCAステップは重要な情報ボトルネックとして機能する。
-% Biological variation in scRNA-seq data is inherently low-rank: a limited number of cell types and condition effects define the primary axes of variation, whereas technical noise---including dropout, library size variation, and batch-specific artifacts---is distributed across many dimensions.
-scRNA-seqデータにおける生物学的変動は本質的に低ランクである：限られた数の細胞型と条件効果が変動の主軸を定義する一方、技術的ノイズ---ドロップアウト、ライブラリサイズの変動、およびバッチ固有のアーチファクトを含む---は多くの次元にわたって分布する。
+% Biological variation in scRNA-seq data is inherently low-rank: a limited number of cell types and condition effects define the primary axes of variation, whereas technical noise (including dropout, library size variation, and batch-specific artifacts) is distributed across many dimensions.
+scRNA-seqデータにおける生物学的変動は本質的に低ランクである：限られた数の細胞型と条件効果が変動の主軸を定義する一方、技術的ノイズ（ドロップアウト、ライブラリサイズの変動、およびバッチ固有のアーチファクトを含む）は多くの次元にわたって分布する。
 % By retaining only the top $d$ principal components, PCA preferentially preserves the low-rank biological signal while discarding the high-dimensional technical noise that would otherwise confound end-to-end learning.
 上位$d$個の主成分のみを保持することで、PCAは低ランクの生物学的シグナルを優先的に保存しつつ、そうでなければエンドツーエンド学習を混乱させる高次元の技術的ノイズを除去する。
 % This property ensures that the teacher operates on a representation where batch effects and biological variation can be more cleanly separated than in the full gene expression space.
@@ -131,10 +131,7 @@ $\mathbf{Z}^*$は構成上バッチ不変であるため、訓練されたエン
 \end{equation}
 % where $\mathbf{e}_\text{ref}$ is the embedding of a reference batch.
 ここで$\mathbf{e}_\text{ref}$は参照バッチの埋め込みである。
-% The decoder output is in count space (expected counts $\mu_{ig}$), which is converted to $\log_2(\text{CPM}+1)$ for downstream pseudobulk DE.
-デコーダ出力はカウント空間（期待カウント$\mu_{ig}$）であり、下流のpseudobulk DEのために$\log_2(\text{CPM}+1)$へ変換される。
-% Both are suitable for downstream differential expression analysis.
-いずれも下流の差次的発現解析に適している。
+差次的発現解析では、scDistillの補正済み$\log_2(\text{CPM}+1)$発現をそのまま用いる。
 
 \subsection*{Default hyperparameters}
 
@@ -143,18 +140,12 @@ $\mathbf{Z}^*$は構成上バッチ不変であるため、訓練されたエン
 
 \subsection*{Differential expression analysis}
 
-\paragraph{Pseudobulk DE (default).}
-% Cells are aggregated into pseudobulk profiles per sample within each condition group.
-細胞は各条件群内でサンプルごとにpseudobulkプロファイルに集約される。
-% For each sample $s$ in group $k$ and gene $g$, the pseudobulk expression is:
-群$k$の各サンプル$s$と遺伝子$g$に対して、pseudobulk発現は以下である：
+\paragraph{scDistillの差次的発現解析。}
+条件群$k$の各生物学的サンプル$s$について、補正済み$\log_2(\text{CPM}+1)$発現を細胞間で平均し、遺伝子$g$ごとに以下を得る：
 \begin{equation}
-    Y_{sg} = \sum_{i \in s} \hat{X}_{\text{corrected},ig}
+    \bar{X}_{sg} = \frac{1}{n_s}\sum_{i \in s} \hat{X}_{\text{corrected},ig}
 \end{equation}
-% Samples with fewer than 5 cells are excluded.
-5細胞未満のサンプルは除外される。
-% Statistical testing is performed at the sample level with DESeq2 \citep{love2014moderated}, yielding $\log_2$ fold changes (LFC), $p$-values, and Benjamini--Hochberg adjusted $p$-values (FDR).
-統計検定はサンプルレベルのpseudobulk DESeq2 \citep{love2014moderated}を用いて実施され、$\log_2$フォールドチェンジ（LFC）、$p$値、およびBenjamini--Hochberg補正$p$値（FDR）が算出される。
+シミュレーションベンチマークでは5細胞未満のサンプルを除外する。各遺伝子について、サンプル単位の平均値を群間で両側Wilcoxon順位和検定により比較し、Benjamini--Hochberg法で補正する。結果ファイルでLFCと表記する効果量は、群間のサンプル平均補正発現の平均差である。
 
 \subsection*{Evaluation metrics}
 
@@ -207,11 +198,11 @@ scDistillを3つのカテゴリにまたがる8つの手法と比較した。
 % We analyzed peripheral blood mononuclear cell (PBMC) scRNA-seq data from two independent COVID-19 studies \citep{stephenson2021single, wilk2020single} to evaluate DE analysis in a real-world disease context.
 実世界の疾患コンテキストにおけるDE解析を評価するため、2つの独立したCOVID-19研究 \citep{stephenson2021single, wilk2020single}からの末梢血単核球（PBMC）scRNA-seqデータを解析した。
 % After harmonizing cell type annotations across studies, we performed pseudobulk DE analysis within five major immune cell types (Monocyte, CD8$^+$ T, CD4$^+$ T, B cell, NK cell) comparing COVID-19 patients versus healthy controls.
-研究間で細胞型アノテーションを統一した後、5つの主要免疫細胞型（単球、CD8$^+$ T、CD4$^+$ T、B細胞、NK細胞）内でCOVID-19患者と健常対照者を比較するpseudobulk DE解析を実施した。
+研究間で細胞型アノテーションを統一した後、5つの主要免疫細胞型（単球、CD8$^+$ T、CD4$^+$ T、B細胞、NK細胞）内でCOVID-19患者と健常対照者の差次的発現を解析した。scDistillではサンプルごとに細胞平均を求めた補正済み発現にWilcoxon順位和検定を適用した。
 % False positive rates were assessed using a null comparison: DE testing was performed between healthy donors from the two independent studies (no true biological difference is expected), and the FPR is the percentage of genes called DE (FDR $< 0.05$, $|\text{LFC}| \geq 0.5$) using each method's native DE output. Reported FPR values are means across the three balanced cell types (B, CD4$^+$ T, CD8$^+$ T).
-偽陽性率はnull比較を用いて評価された：DE検定は2つの独立した研究の健常ドナー間で実施され（真の生物学的差は期待されない）、FPRは各手法の固有のDE出力を用いてDEと判定された遺伝子（FDR $< 0.05$、$|\text{LFC}| \geq 0.5$）の割合である。報告するFPR値は、3つのバランスのとれた細胞型（B、CD4$^+$ T、CD8$^+$ T）にわたる平均値である。
+偽陽性率はnull比較を用いて評価された：DE検定は2つの独立した研究の健常ドナー間で実施され（真の生物学的差は期待されない）。FPRは、scDistillのサンプル単位平均補正発現にWilcoxon検定を適用した場合（FDR $< 0.05$、$|\text{LFC}| \geq 0.5$）、DEと判定される遺伝子の割合である。Raw、scVI、scANVI、scDisInFactでは既存のpseudobulk DESeq2結果を同じ閾値で用いた。報告するFPR値は、3つのバランスのとれた細胞型（B、CD4$^+$ T、CD8$^+$ T）にわたる平均値である。
 % Gene Ontology (GO) pathway over-representation analysis was performed on the DE gene sets to evaluate recovery of known COVID-19-associated immune pathways, and gene set enrichment analysis (GSEA) against the MSigDB Hallmark collection provided a complementary, threshold-free view (Supplementary Fig.~7).
-既知のCOVID-19関連免疫パスウェイの回復を評価するため、DE遺伝子セットに対してGene Ontology（GO）パスウェイ過剰提示解析を実施し、MSigDB Hallmarkコレクションに対する遺伝子セット濃縮解析（GSEA）が補完的かつ閾値非依存の視点を提供した（Supplementary Fig.~7）。
+既知のCOVID-19関連免疫パスウェイの回復を評価するため、DE遺伝子セットに対してGene Ontology（GO）過剰代表解析を実施した。MSigDB Hallmarkコレクションに対する補完的なpreranked GSEAでは、各手法のDE選択済み遺伝子を順位付けした（Supplementary Fig.~7）。scDistillではDE遺伝子がなかった細胞型はGSEAの対象外とした。
 % DEG recall was computed against a curated set of known COVID-19 response genes compiled from published single-cell and immunology studies of the host response to SARS-CoV-2 \citep{blancomelo2020imbalanced, hadjadj2020impaired, delvalle2020inflammatory, silvin2020elevated, gaebler2021evolution, turner2021sars, mehta2020covid, rodrigues2021inflammasomes, karki2021synergism}.
 DEG再現率は、SARS-CoV-2に対する宿主応答を扱った公表済みのシングルセルおよび免疫学研究 \citep{blancomelo2020imbalanced, hadjadj2020impaired, delvalle2020inflammatory, silvin2020elevated, gaebler2021evolution, turner2021sars, mehta2020covid, rodrigues2021inflammasomes, karki2021synergism}からまとめられた既知のCOVID-19応答遺伝子のキュレーション済みセットに対して計算された。
 
@@ -229,7 +220,7 @@ COVID-19研究と同じ5つの手法を比較した（Raw、scDistill、scVI、s
 \subsection*{Statistics and reproducibility}
 
 % All neural-network training and stochastic data simulation used fixed random seeds to ensure reproducibility; seeds and the full software environment are recorded in the benchmark reproduction scripts and summarized in Supplementary Table~2. Differential expression used a two-sided Wilcoxon rank-sum test (or DESeq2) with Benjamini--Hochberg FDR control at $0.05$. GO over-representation analysis used FDR $< 0.05$; GSEA significance used FDR $< 0.25$. No statistical method was used to predetermine sample size, and no data were excluded other than the per-sample minimum-cell threshold ($\geq 5$ cells) for pseudobulk aggregation. Simulation scenarios were generated once per configuration with a fixed seed; reported metrics are single-run values per scenario unless otherwise stated.
-再現性を確保するため、すべてのニューラルネットワークの訓練と確率的データシミュレーションは固定された乱数シードを使用した；シードと完全なソフトウェア環境はベンチマーク再現スクリプトに記録され、Supplementary Table~2にまとめられている。差次的発現解析は、$0.05$でのBenjamini--Hochberg FDR制御を伴うサンプルレベルのpseudobulk DESeq2を用いた。GO過剰提示解析はFDR $< 0.05$を用いた；GSEAの有意性はFDR $< 0.25$を用いた。サンプルサイズを事前に決定する統計的手法は使用されておらず、pseudobulk集約のためのサンプルごとの最小細胞数閾値（$\geq 5$細胞）以外にデータは除外されなかった。シミュレーションシナリオは構成ごとに固定シードで一度生成された；報告するメトリクスは、特に記載のない限りシナリオごとの単一実行値である。
+再現性を確保するため、すべてのニューラルネットワークの訓練と確率的データシミュレーションは固定された乱数シードを使用した；シードと完全なソフトウェア環境はベンチマーク再現スクリプトに記録され、Supplementary Table~2にまとめられている。シミュレーションおよびCOVID-19ベンチマークにおけるscDistillの差次的発現解析には、サンプル単位の平均補正発現に対する両側Wilcoxon順位和検定を用い、Benjamini--Hochberg法でFDRを$0.05$に制御した；比較手法にはそれぞれのネイティブなDE手法を用いた。別途実施した老化マーカーの研究横断メタ分析では、研究ごとのpseudobulk DESeq2を維持した（老化の項を参照）。GO過剰提示解析はFDR $< 0.05$を用い、GSEAの有意性はFDR $< 0.25$を用いた。サンプルサイズを事前に決定する統計的手法は使用されず、シミュレーションでは5細胞未満のサンプルをscDistillのサンプル単位集約から除外した。シミュレーションシナリオは構成ごとに固定シードで一度生成された；報告するメトリクスは、特に記載のない限りシナリオごとの単一実行値である。
 
 \subsection*{Software availability}
 

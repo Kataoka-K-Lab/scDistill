@@ -137,31 +137,30 @@ p6 <- ggplot(batch_effect_summary,
   scale_color_manual(values = TEACHER_COLORS, labels = TEACHER_LABELS) +
   scale_x_discrete(labels = c("weak" = "Weak", "medium" = "Medium", "strong" = "Strong")) +
   labs(
-    title = "Performance vs Batch Effect Strength",
-    subtitle = "Biological signal fixed at Medium",
-    x = "Batch Effect Strength",
+    title = NULL,
+    subtitle = NULL,
+    x = "Batch strength",
     y = "Score",
     color = "Teacher"
   ) +
   theme_benchmark(base_size = 14) +
   theme(
     legend.position = "bottom",
-    plot.title = element_text(size = 16, face = "bold"),
-    plot.subtitle = element_text(size = 13),
     axis.title = element_text(size = 14),
     axis.text = element_text(size = 12),
-    strip.text = element_text(size = 13, face = "bold"),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 11),
+    strip.text = element_text(size = 11, face = "bold"),
     legend.text = element_text(size = 12),
     legend.title = element_text(size = 13)
   ) +
-  guides(color = guide_legend(nrow = 1))
+  guides(color = guide_legend(nrow = 3))
 
 MAIN_DIR <- file.path(FIGURES_DIR, "main")
 dir.create(MAIN_DIR, showWarnings = FALSE, recursive = TRUE)
 ggsave(file.path(MAIN_DIR, "fig07f_grid_by_batch_effect.pdf"),
-       p6, width = 9, height = 4.5)
+       p6, width = fig_dim("fig3b")$w, height = fig_dim("fig3b")$h)
 ggsave(file.path(MAIN_DIR, "fig07f_grid_by_batch_effect.png"),
-       p6, width = 9, height = 4.5, dpi = 600)
+       p6, width = fig_dim("fig3b")$w, height = fig_dim("fig3b")$h, dpi = fig_dim("fig3b")$dpi)
 message("Saved: main/fig07f_grid_by_batch_effect.pdf/png")
 
 # ==============================================================================
@@ -193,29 +192,28 @@ p7 <- ggplot(bio_effect_summary,
   scale_color_manual(values = TEACHER_COLORS, labels = TEACHER_LABELS) +
   scale_x_discrete(labels = c("weak" = "Weak", "medium" = "Medium", "strong" = "Strong")) +
   labs(
-    title = "Performance vs Biological Signal Strength",
-    subtitle = "Batch effect fixed at Medium",
-    x = "Biological Signal Strength",
+    title = NULL,
+    subtitle = NULL,
+    x = "Bio strength",
     y = "Score",
     color = "Teacher"
   ) +
   theme_benchmark(base_size = 14) +
   theme(
     legend.position = "bottom",
-    plot.title = element_text(size = 16, face = "bold"),
-    plot.subtitle = element_text(size = 13),
     axis.title = element_text(size = 14),
     axis.text = element_text(size = 12),
-    strip.text = element_text(size = 13, face = "bold"),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 11),
+    strip.text = element_text(size = 11, face = "bold"),
     legend.text = element_text(size = 12),
     legend.title = element_text(size = 13)
   ) +
-  guides(color = guide_legend(nrow = 1))
+  guides(color = guide_legend(nrow = 3))
 
 ggsave(file.path(MAIN_DIR, "fig07g_grid_by_bio_effect.pdf"),
-       p7, width = 9, height = 4.5)
+       p7, width = fig_dim("fig3c")$w, height = fig_dim("fig3c")$h)
 ggsave(file.path(MAIN_DIR, "fig07g_grid_by_bio_effect.png"),
-       p7, width = 9, height = 4.5, dpi = 600)
+       p7, width = fig_dim("fig3c")$w, height = fig_dim("fig3c")$h, dpi = fig_dim("fig3c")$dpi)
 message("Saved: main/fig07g_grid_by_bio_effect.pdf/png")
 
 # ==============================================================================

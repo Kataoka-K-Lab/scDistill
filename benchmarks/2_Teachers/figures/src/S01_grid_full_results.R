@@ -24,13 +24,14 @@ grid_theme <- theme_bw(base_size = BASE_SIZE) +
   theme(
     panel.grid = element_blank(),
     strip.background = element_rect(fill = "grey92", color = NA),
-    strip.text = element_text(face = "bold", size = BASE_SIZE - 1),
+    strip.text = element_text(face = "bold", size = 10),
     plot.title = element_text(face = "bold", size = BASE_SIZE + 1, hjust = 0.5),
     legend.position = "right",
     legend.title = element_text(face = "bold", size = BASE_SIZE - 1),
     legend.text = element_text(size = BASE_SIZE - 2),
     axis.title = element_text(size = BASE_SIZE - 1),
-    axis.text = element_text(size = BASE_SIZE - 2)
+    axis.text = element_text(size = BASE_SIZE - 2),
+    axis.text.x = element_text(angle = 45, hjust = 1)
   )
 
 # ==============================================================================
@@ -41,8 +42,10 @@ create_grid_heatmap <- function(data, metric_col, metric_label,
   ggplot(data, aes(x = bio_effect, y = batch_effect,
                     fill = .data[[metric_col]])) +
     geom_tile(color = "white", linewidth = 1.2) +
-    geom_text(aes(label = sprintf("%.2f", .data[[metric_col]])),
-              size = 4.6, color = "black", fontface = "bold") +
+    geom_text(aes(label = sprintf("%.2f", .data[[metric_col]]),
+                  color = .data[[metric_col]] > 0.6),
+              size = 3.3, fontface = "bold", show.legend = FALSE) +
+    scale_color_manual(values = c(`TRUE` = "white", `FALSE` = "grey15"), guide = "none") +
     facet_wrap(~ teacher_label, ncol = 3) +
     scale_fill_gradient(low = low_color, high = high_color,
                         limits = c(0, 1), name = metric_label) +
@@ -82,10 +85,21 @@ p_combined <- (p_de + p_batch) / (p_bio + p_total) +
   )
 
 ggsave(file.path(OUTPUT_DIR, "figS2_grid_full_results.pdf"),
-       p_combined, width = 18, height = 20)
+       p_combined, width = fig_dim("figS4")$w, height = fig_dim("figS4")$h)
 ggsave(file.path(OUTPUT_DIR, "figS2_grid_full_results.png"),
-       p_combined, width = 18, height = 20, dpi = 300)
+       p_combined, width = fig_dim("figS4")$w, height = fig_dim("figS4")$h, dpi = fig_dim("figS4")$dpi)
 message("Saved: figS2_grid_full_results.pdf/png")
+
+# ------------------------------------------------------------------------------
+# Separate per-metric figures (each large enough to read the in-cell values).
+# Panels a-d map to DE F1 / Batch Correction / Bio Conservation / Total Score.
+# ------------------------------------------------------------------------------
+sep_w <- 5.6; sep_h <- 4.2
+ggsave(file.path(OUTPUT_DIR, "figS4a_grid_de_f1.pdf"), p_de,    width = sep_w, height = sep_h)
+ggsave(file.path(OUTPUT_DIR, "figS4b_grid_batch.pdf"), p_batch, width = sep_w, height = sep_h)
+ggsave(file.path(OUTPUT_DIR, "figS4c_grid_bio.pdf"),   p_bio,   width = sep_w, height = sep_h)
+ggsave(file.path(OUTPUT_DIR, "figS4d_grid_total.pdf"), p_total, width = sep_w, height = sep_h)
+message("Saved: figS4a-d separate per-metric grids")
 
 # ==============================================================================
 # Cleanup: remove redundant per-metric files if they exist

@@ -66,10 +66,11 @@ captions below. Supplementary Table~S4 is reproduced in full here.
 \begin{figure}[ht]
     \centering
     \textbf{a}\\[2pt]
-    \includegraphics[width=0.92\textwidth]{figS2a_submetrics_heatmap.pdf}\\[6pt]
-    \textbf{b}\hfill\textbf{c}\\[2pt]
-    \includegraphics[width=0.49\textwidth]{figS2b_execution_time.pdf}\hfill
-    \includegraphics[width=0.49\textwidth]{figS2c_integration_sweep.pdf}
+    \includegraphics[width=0.96\textwidth]{figS2a_submetrics_heatmap.pdf}\\[6pt]
+    \textbf{b}\\[2pt]
+    \includegraphics[width=0.72\textwidth]{figS2b_execution_time.pdf}\\[8pt]
+    \textbf{c}\\[2pt]
+    \includegraphics[width=0.72\textwidth]{figS2c_integration_sweep.pdf}
     \caption{\textbf{Extended simulation benchmark.}
     \textbf{a,}~Individual batch-correction submetrics (iLISI, kBET, graph connectivity,
     PCR comparison) and biological-conservation submetrics (NMI, ARI, silhouette label,
@@ -100,7 +101,7 @@ captions below. Supplementary Table~S4 is reproduced in full here.
 % ---- Supp Fig 4: 3x3 grid ----
 \begin{figure}[ht]
     \centering
-    \includegraphics[width=0.95\textwidth]{figS4_grid_full_results.pdf}
+    \includegraphics[width=\textwidth]{figS4_grid_full_results.pdf}
     \caption{\textbf{Full $3\times3$ batch--biology grid for all teachers.}
     Covariate DE F1, Batch Correction, Bio Conservation and Total score for scDistill
     with each of the six teachers across nine combinations of batch effect strength
@@ -131,9 +132,10 @@ captions below. Supplementary Table~S4 is reproduced in full here.
     \includegraphics[width=0.95\textwidth]{figS6a_umap_by_condition.pdf}\\[6pt]
     \textbf{b}\\[2pt]
     \includegraphics[width=0.95\textwidth]{figS6b_covid_gene_ranks.pdf}\\[6pt]
-    \textbf{c}\hfill\textbf{d}\\[2pt]
-    \includegraphics[width=0.62\textwidth]{figS6c_fp_rate.pdf}\hfill
-    \includegraphics[width=0.36\textwidth]{figS6d_topk_recovery.pdf}
+    \textbf{c}\\[2pt]
+    \includegraphics[width=0.66\textwidth]{figS6c_fp_rate.pdf}\\[8pt]
+    \textbf{d}\\[2pt]
+    \includegraphics[width=0.60\textwidth]{figS6d_topk_recovery.pdf}
     \caption{\textbf{Extended COVID-19 case study.}
     \textbf{a,}~UMAP of the integrated COVID PBMC data for five methods, coloured by
     condition (COVID vs healthy); preservation of condition structure indicates retained
@@ -143,7 +145,7 @@ captions below. Supplementary Table~S4 is reproduced in full here.
     exceeds scVI/scANVI/scDisInFact.
     \textbf{c,}~Null-comparison false positive rate (healthy Wilk vs healthy Stephenson)
     per cell type and method, using the same canonical source as main Fig.~4a; the
-    ``Average'' bars equal the main-text values (Raw 39.5\%, scDistill 3.5\%, scVI
+    scDistill uses Wilcoxon tests on sample-level mean corrected expression; other methods retain the existing pseudobulk DESeq2 results. The ``Average'' bars equal the main-text values (Raw 39.5\%, scDistill 7.5\%, scVI
     48.5\%, scANVI 49.0\%, scDisInFact 0.5\%).
     \textbf{d,}~Threshold-free top-$K$ recovery of known COVID-19 genes (mean across five
     cell types) as a function of the number of top-ranked genes.}
@@ -160,12 +162,15 @@ captions below. Supplementary Table~S4 is reproduced in full here.
     \caption{\textbf{Extended COVID-19 pathway analysis.}
     \textbf{a,}~Gene set enrichment analysis (GSEA) normalized enrichment scores (NES)
     for the 16 literature-curated COVID-19 MSigDB Hallmark gene sets across five cell
-    types and three methods (Raw, scDistill, scVI). Asterisks denote FDR $< 0.25$; grey
-    cells indicate gene sets not enriched in that comparison. The curated set is based on
-    published studies of the host response to SARS-CoV-2 (refs cited in Methods).
+    types and five methods (Raw, scDistill, scVI, scANVI, scDisInFact). Asterisks denote
+    FDR $< 0.25$; grey cells indicate gene sets not enriched, or not tested where no
+    DE genes were available. scDistill had no DE genes for B and NK cells, so no GSEA
+    was run for those two cell types. The
+    curated set is based on published studies of the host response to SARS-CoV-2 (refs
+    cited in Methods).
     \textbf{b,}~Number of significant Hallmark gene sets (FDR $< 0.25$) detected per
     method and cell type. scDistill and Raw detect far more COVID-relevant gene sets than
-    scVI.}
+    the deep-learning baselines (scVI, scANVI, scDisInFact).}
     \label{sfig:pathways}
 \end{figure}
 

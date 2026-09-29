@@ -197,7 +197,8 @@ create_dotplot <- function(facet_nrow = 1) {
       y = NULL,
       caption = paste(
         "DE: FDR < 0.05, |LFC| >= 0.2. Bio: FDR < 0.05, |LFC| >= 0.5. Dashed lines = Raw baseline.",
-        "Embedding/graph-based methods (FastMNN, Harmony, BBKNN, LIGER, Symphony) do not produce corrected expression; not evaluated on DE/marker metrics.",
+        "Embedding/graph-based methods (FastMNN, Harmony, BBKNN, LIGER, Symphony) do not",
+        "produce corrected expression; not evaluated on DE/marker metrics.",
         sep = "\n"
       )
     ) +
@@ -207,12 +208,12 @@ create_dotplot <- function(facet_nrow = 1) {
       panel.grid.minor = element_blank(),
       panel.grid.major.y = element_line(color = "gray90", linewidth = 0.3),
       strip.background = element_rect(fill = "grey95", color = NA),
-      strip.text = element_text(size = 13, face = "bold"),
+      strip.text = element_text(size = 11, face = "bold"),
       legend.position = "bottom",
       legend.box = "horizontal",
       legend.text = element_text(size = 10),
       legend.title = element_text(size = 11, face = "bold"),
-      plot.caption = element_text(hjust = 0, size = 9, color = "gray40"),
+      plot.caption = element_text(hjust = 0, size = 8, color = "gray40"),
       axis.text = element_text(size = 11),
       axis.title = element_text(size = 12)
     ) +
@@ -224,11 +225,11 @@ p <- create_dotplot(facet_nrow = 1)
 
 ggsave(
   file.path(FIGURES_DIR, "fig11_de_comparison_dotplot.pdf"),
-  p, width = 14, height = 5
+  p, width = fig_dim("fig2a")$w, height = fig_dim("fig2a")$h
 )
 ggsave(
   file.path(FIGURES_DIR, "fig11_de_comparison_dotplot.png"),
-  p, width = 14, height = 5, dpi = 600
+  p, width = fig_dim("fig2a")$w, height = fig_dim("fig2a")$h, dpi = fig_dim("fig2a")$dpi
 )
 message("Saved: fig11_de_comparison_dotplot.pdf/png")
 

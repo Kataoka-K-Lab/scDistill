@@ -176,11 +176,11 @@ p <- create_dotplot(facet_nrow = 1)
 
 ggsave(
   file.path(FIGURES_DIR, "fig08_dotplot.pdf"),
-  p, width = 10, height = 4.5
+  p, width = fig_dim("fig3a")$w, height = fig_dim("fig3a")$h
 )
 ggsave(
   file.path(FIGURES_DIR, "fig08_dotplot.png"),
-  p, width = 10, height = 4.5, dpi = 600
+  p, width = fig_dim("fig3a")$w, height = fig_dim("fig3a")$h, dpi = fig_dim("fig3a")$dpi
 )
 message("Saved: fig08_dotplot.pdf/png")
 

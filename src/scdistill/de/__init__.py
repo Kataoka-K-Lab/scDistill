@@ -1,10 +1,9 @@
-"""Differential Expression module for scDistill.
+"""Differential expression module for scDistill.
 
-Provides a single consolidated DE method: **pseudobulk + DESeq2**. Cells are
-aggregated into per-sample pseudobulk profiles using the trained
-encoder/decoder, then DESeq2 (negative-binomial) testing is applied at the
-sample level. A gene is called DE when ``fdr < fdr_threshold`` AND
-``|lfc| >= lfc_threshold`` (default 0.2, matching the manuscript).
+The module averages corrected log2(CPM+1) expression within each biological
+sample, then compares the sample-level profiles with a Wilcoxon rank-sum test
+and Benjamini-Hochberg FDR correction. A gene is called DE when
+``fdr < fdr_threshold`` and ``|lfc| >= lfc_threshold`` (default 0.2).
 
 Example
 -------

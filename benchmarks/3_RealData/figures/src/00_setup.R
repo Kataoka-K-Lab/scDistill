@@ -5,6 +5,7 @@
 library(tidyverse)
 library(gt)
 library(patchwork)
+source(here::here("benchmarks/figure_config.R"))
 
 # ------------------------------------------------------------------------------
 # Paths

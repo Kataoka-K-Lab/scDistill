@@ -8,6 +8,7 @@
 
 library(tidyverse)
 library(patchwork)
+source(here::here("benchmarks/figure_config.R"))
 
 BASE_DIR   <- here::here("benchmarks/6_Scalability")
 DATA_PATH  <- file.path(BASE_DIR, "results/scalability_main.csv")
@@ -64,8 +65,8 @@ p_mem <- ggplot(df, aes(n_cells, peak_gb, color = method, group = method)) +
 p <- (p_rt | p_mem) + plot_layout(guides = "collect") &
   theme(legend.position = "top")
 
-ggsave(file.path(OUTPUT_DIR, "fig1b_scalability.pdf"), p, width = 8.2, height = 3.6)
-ggsave(file.path(OUTPUT_DIR, "fig1b_scalability.png"), p, width = 8.2, height = 3.6, dpi = 300)
+ggsave(file.path(OUTPUT_DIR, "fig1b_scalability.pdf"), p, width = fig_dim("fig1b")$w, height = fig_dim("fig1b")$h)
+ggsave(file.path(OUTPUT_DIR, "fig1b_scalability.png"), p, width = fig_dim("fig1b")$w, height = fig_dim("fig1b")$h, dpi = fig_dim("fig1b")$dpi)
 message("Saved: fig1b_scalability.pdf/png")
 
 # Print summary for the manuscript text

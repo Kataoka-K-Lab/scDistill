@@ -1,9 +1,12 @@
 \begin{abstract}
-Batch effect correction is a fundamental challenge in single-cell RNA-seq analysis.
-Because batch effects and biological variation are entangled in gene expression space, removing the former while preserving the latter is extremely difficult.
-Existing deep generative models distort condition-associated signals---either over-correcting and erasing them or mis-calibrating detection---while embedding-based methods produce no corrected gene expression for downstream differential expression (DE) analysis.
-Here we present scDistill, a knowledge distillation framework in which a student network distills the batch-corrected embedding of an established teacher method, splitting this trade-off into two sequential phases.
-First, a neural network learns to reproduce the batch-corrected low-dimensional output of an established correction method directly from raw expression.
-Then, with this representation fixed, a decoder reconstructs full gene expression, recovering the biological information that low-dimensional space cannot retain---free from the distortion caused by jointly optimizing for batch correction and expression fidelity.
-Across benchmarks spanning simulated ground truth, disease perturbation (COVID-19), and continuous phenotype variation (brain vascular endothelial aging), scDistill improves condition-associated DE detection over uncorrected data: in a cross-study null comparison it reduces the false-positive rate from $\sim$49\% for existing deep generative models (scVI, scANVI) to 3.5\% while recovering 92\% of known COVID-19 response genes, and in a continuous-phenotype atlas it recovers an aging signal (57\% of reproducible markers) that scVI and scANVI erase entirely.
+Combining single-cell RNA-seq datasets across batches, laboratories, and platforms is a fundamental challenge.
+Technical batch effects and biological variation are entangled in gene-expression space, so integration must remove the former while preserving the latter, two competing objectives that are difficult to disentangle.
+Integration methods have largely been developed and benchmarked for recovering cell-type structure, using cell-type marker recovery and clustering-based metrics, and they perform well at this task.
+Many downstream analyses, however, require a corrected gene-expression matrix that retains condition-associated variation for differential expression (DE) testing, an objective this evaluation paradigm did not emphasize.
+Embedding-based methods do not return corrected expression at all, and, to our knowledge, multiple studies have reported that methods that do correct expression tend to over-correct, attenuating biological signal together with batch effects.
+Here we present scDistill, a knowledge distillation framework that separates this trade-off into two sequential phases.
+First, a neural network learns to reproduce the batch-corrected low-dimensional embedding of an established teacher correction method directly from raw expression.
+Then, with this representation fixed, a decoder reconstructs full gene expression with explicit batch conditioning.
+This recovers biological information that low-dimensional space cannot retain, without the distortion caused by jointly optimizing batch correction and expression fidelity in a single model.
+Across benchmarks spanning simulated ground truth, disease perturbation (COVID-19), and continuous phenotype variation (brain vascular endothelial aging), scDistill preserves condition-associated DE signals across benchmark settings: in a cross-study null comparison it has a DE false-positive rate of 7.5\% (versus $\sim$49\% for scVI and scANVI), recovers 55\% of known COVID-19 response genes, and recovers a reproducible aging signal (57\% of cross-study markers) that deep generative baselines miss.
 \end{abstract}

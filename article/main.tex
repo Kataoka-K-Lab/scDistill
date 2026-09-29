@@ -43,18 +43,21 @@
 \title{scDistill: knowledge distillation preserves gene-level signal for differential expression analysis in batch-corrected single-cell RNA-seq data}
 
 \author[1]{Yuya Sato}
-\author[2]{Kazuhiro Takara}
+\author[2,3]{Kazuhiro Takara}
 \author[1]{Yuto Nose}
-\author[1]{Hitoshi Iuchi}
-\author[1]{Michiaki Hamada}
 \author[2]{Hiroyasu Kidoya}
-\author[1,3]{Toru Asahi}
-\author[3,4,*]{Kosuke Kataoka}
+\author[4]{Hitoshi Iuchi}
+\author[4,5]{Michiaki Hamada}
+\author[1,6,*]{Toru Asahi}
+\author[6,7,*]{Kosuke Kataoka}
 \affil[1]{Graduate School of Advanced Science and Engineering, Waseda University, Tokyo, Japan}
-\affil[2]{Faculty of Medical Sciences, University of Fukui, Fukui, Japan}
-\affil[3]{Comprehensive Research Organization, Waseda University, Tokyo, Japan}
-\affil[4]{Institute of Engineering, Tokyo University of Agriculture and Technology, Tokyo, Japan}
-\affil[*]{Corresponding author: kataokak@go.tuat.ac.jp}
+\affil[2]{Department of Integrative Vascular Biology, Faculty of Medicine, University of Fukui, Fukui, Japan}
+\affil[3]{Tenure-Track Program for Innovative Research, University of Fukui, Fukui, Japan}
+\affil[4]{Waseda Research Institute for Science and Engineering, Waseda University, Tokyo, Japan}
+\affil[5]{Cellular and Molecular Biotechnology Research Institute (CMB), National Institute of Advanced Industrial Science and Technology, 2-3-26 Aomi, Koto-ku, Tokyo, Japan}
+\affil[6]{Comprehensive Research Organization, Waseda University, Tokyo, Japan}
+\affil[7]{Institute of Engineering, Tokyo University of Agriculture and Technology, Tokyo, Japan}
+\affil[*]{Correspondence: tasahi@waseda.jp (T.A.) and kataokak@go.tuat.ac.jp (K.K.)}
 
 \date{}
 
@@ -75,40 +78,138 @@
 \input{methods}
 
 % ============================================================
-% Required sections for Nature Methods
+% Declarations
 % ============================================================
 
-\section*{Data Availability}
+\section*{Declarations}
+
+\subsection*{Ethics approval and consent to participate}
+The mouse experiments performed for the RT-qPCR validation (Supplementary Fig.~9) were approved by the Ethics Commission of the University of Fukui, Japan (license R07-013), and all experiments were conducted according to the animal guidelines and protocols of the University of Fukui, Japan. All single-cell RNA-seq data were obtained exclusively from public repositories (the Gene Expression Omnibus and the European Genome-phenome Archive). All datasets were de-identified, and the original studies had obtained informed consent and ethics approval.
+
+\subsection*{Consent for publication}
+Not applicable.
+
+\subsection*{Data availability}
 The Wilk et al.\ COVID-19 PBMC data are openly available from the Gene Expression Omnibus (GSE150728). The Stephenson et al.\ COVID-19 PBMC data are available from the European Genome-phenome Archive (EGAS00001005465) under controlled access, subject to a Data Access Agreement administered by the relevant Data Access Committee.
 Mouse brain endothelial aging datasets were obtained from the Gene Expression Omnibus under accessions GSE115600, GSE129788, GSE133283, GSE143758, GSE147693, GSE161340, GSE168704, GSE169606, GSE188646, GSE207848, GSE222510 and GSE227515 (per-study details in Supplementary Table~2).
 Simulated datasets were generated using scDesign3 with parameters described in the Methods; simulation code is available in the scDistill repository.
+The RT-qPCR measurements underlying the experimental validation (Supplementary Fig.~9) are available from the corresponding author on reasonable request.
 
-\section*{Code Availability}
-scDistill is implemented in Python and is freely available at \url{https://github.com/Kataoka-K-Lab/scDistill} under the MIT license.
-The exact version used in this study (v0.7.0; see Supplementary Table~4) is permanently archived on Zenodo (DOI: 10.5281/zenodo.XXXXXXX --- to be assigned upon acceptance).
+\subsection*{Code availability}
+scDistill is implemented in Python and is freely available at \url{https://github.com/Kataoka-K-Lab/scDistill} under the MIT license (the exact version used in this study is v0.7.0; see Supplementary Table~4).
 All analysis scripts for reproducing the benchmarks and case studies are included in the repository.
 
-\section*{Ethics}
-This study analysed previously published, publicly archived human and mouse single-cell RNA-seq data and did not generate any new human or animal data.
-The original COVID-19 PBMC studies \citep{stephenson2021single, wilk2020single} obtained informed consent and institutional ethics approval as described in their respective publications.
-All data were obtained from their respective archives (the Gene Expression Omnibus and the European Genome-phenome Archive) and used in accordance with the applicable data-access terms.
-The mouse brain endothelial datasets are previously published, publicly available resources for which no new animal experiments were performed.
-
-\section*{Acknowledgments}
-This work was supported by \textbf{[funding agencies and grant numbers --- to be completed by the authors before submission]}.
-
-\section*{Author Contributions}
-Author roles follow the CRediT taxonomy.
-Y.S.: Conceptualization, Methodology, Software, Validation, Formal analysis, Investigation, Data curation, Visualization, Writing -- original draft.
-K.Ka.: Conceptualization, Supervision, Project administration, Funding acquisition, Writing -- review \& editing.
-K.T.\ and H.K.: Resources, Writing -- review \& editing.
-Y.N., H.I., M.H., and T.A.: Validation, Writing -- review \& editing.
-All authors read and approved the final manuscript.
-
-\section*{Competing Interests}
+\subsection*{Competing interests}
 The authors declare no competing interests.
 
+\subsection*{Funding}
+This work was supported by JSPS KAKENHI (JP24KJ2100 and JP22K17815), the Research Support Project for Life Science and Drug Discovery [Basis for Supporting Innovative Drug Discovery and Life Science Research (BINDS)] from AMED (JP25ama121055), the JST FOREST Program (JPMJFR2160), AMED-CREST (JP23gm1710009), and the University of Fukui Fund for Promotion of Collaborative Research ``Reff'' (2022--2025).
+
+\subsection*{Author contributions}
+Y.S.\ contributed to conceptualization, funding acquisition, software, data curation, formal analysis, investigation, methodology, visualization, experiments, writing--original draft, and writing--review and editing.
+K.T.\ contributed to experiments, supervision (experiments) and writing--review and editing.
+Y.N.\ contributed to formal analysis (human data).
+H.I.\ contributed to software, supervision (analysis), and writing--review and editing.
+H.K.\ contributed to supervision (experiments), funding acquisition, and writing--review and editing.
+M.H.\ contributed to software, supervision (analysis), funding acquisition, and writing--review and editing.
+T.A.\ contributed to supervision.
+K.K.\ contributed to conceptualization, supervision, validation, writing--review and editing.
+All authors have read and agreed to the published version of the manuscript.
+
+\subsection*{Acknowledgments}
+Computational analyses were performed on servers maintained by Professor Yura at Ochanomizu University, whose support we gratefully acknowledge. We thank the National Center for Geriatrics and Gerontology for generously providing the mouse lines used in this study. Assistant Professor Onodera of Waseda University kindly assisted with the mouse experiments and provided guidance and technical support, which were essential for the success of this study.
+The authors used Claude (Anthropic) to assist with language editing and grammatical refinement of the manuscript. All original ideas, the design and execution of the study, the writing of the manuscript, and final responsibility for its content rest with the authors.
+
 % References
+\section*{Figure Legends}
+
+\refstepcounter{figure}\label{fig:overview}%
+\noindent\textbf{Figure~1.\ Overview of scDistill.}\\
+Architecture of the scDistill knowledge distillation framework and a benchmark of its computational cost against deep generative methods.\\
+\textbf{A)}~Architecture of the two-phase knowledge distillation framework. In Phase~1, PCA embeddings are corrected by a teacher method. In Phase~2, an encoder is trained to distill the teacher's batch-corrected embeddings (2a), and a decoder is trained with frozen encoder to reconstruct expression with batch conditioning (2b). At inference, batch-corrected expression is obtained by decoding with a reference batch embedding.\\
+\textbf{B)}~Runtime (left, log scale) and peak memory (right) of scDistill, scVI, scANVI and scDisInFact on COVID PBMC subsamples from 10{,}000 to 93{,}748 (full) cells (single measurement per size, 20 training epochs, CPU). For scDistill the runtime is the distillation (student) network alone; the Harmony teacher's one-time cost is reported separately (Supplementary Fig.~1). The distillation network is the fastest of the four methods at every size, while scANVI is the slowest throughout; including the teacher, scDistill's end-to-end runtime remains below scVI and scANVI. Peak memory is comparable across methods (process-level peak resident set size).
+
+\refstepcounter{figure}\label{fig:simulation}%
+\noindent\textbf{Figure~2.\ Benchmarking on simulated data with known ground truth.}\\
+Comparison of scDistill against eight batch-correction methods on scDesign3-simulated data with known ground-truth DE genes, across six scenarios and a batch/biology strength sweep.\\
+\textbf{A)}~Performance comparison across nine methods (scDistill and eight competitors) and six simulation scenarios for four metrics: Covariate DE F1, Cell-type Marker F1, Batch Correction, and Bio Conservation. Each point is one of the six scenarios ($n=6$); dashed lines indicate the raw-data baseline. Colours encode scenarios.\\
+\textbf{B)}~DE F1 scores under varying batch effect strength (left; biological signal fixed at medium) and biological signal strength (right; batch effect fixed at medium); colours encode methods.\\
+\textbf{C)}~Distributions of confidence scores for true DE genes (red) versus non-DE genes (grey) for each deep generative method and scDistill. Confidence scores are method-native (probability of DE for scVI/scANVI, gene score for scDisInFact, $1-$FDR for scDistill) and are not directly comparable in absolute scale across methods.\\
+\textbf{D)}~Signal-to-noise (S/N) ratio (standardized mean difference between true-DE and non-DE confidence scores) quantifying discriminative ability for DE detection.
+
+\refstepcounter{figure}\label{fig:ablation}%
+\noindent\textbf{Figure~3.\ Ablation study: impact of teacher selection.}\\
+Performance of scDistill across six interchangeable teacher methods on the simulation scenarios and a batch/biology strength sweep.\\
+\textbf{A)}~Performance of scDistill with six different teachers across the six simulation scenarios for three metrics (Covariate DE F1, Batch Correction, Bio Conservation). Each point is one scenario; colours encode scenarios.\\
+\textbf{B)}~Impact of batch effect strength on batch correction, bio conservation, and DE F1 (biological signal fixed at medium); colours encode teachers.\\
+\textbf{C)}~Impact of biological signal strength (batch effect fixed at medium); colours encode teachers.\\
+\textbf{D)}~Execution time for each teacher method (mean $\pm$ s.d.\ across the six simulation scenarios).
+
+\refstepcounter{figure}\label{fig:covid}%
+\noindent\textbf{Figure~4.\ Real-world benchmarking: COVID-19 PBMC case study.}\\
+Evaluation on two independent COVID-19 PBMC studies, assessing false-positive control, pathway recovery, data integration and recall of known response genes.\\
+\textbf{A)}~False positive rate (FPR) of DE genes for each method, defined as the fraction of DE calls in a null healthy-vs-healthy comparison between the two studies (not COVID-vs-healthy sensitivity); bars are the mean across three balanced cell types (B, CD4$^+$ T, CD8$^+$ T) and error bars denote standard error ($n=3$). Per-cell-type values are in Supplementary Fig.~6c.\\
+\textbf{B)}~GO pathway enrichment analysis for a representative set of COVID-19-associated immune pathways (dot size: gene count; colour: $-\log_{10}$(FDR), capped at 15; over-representation analysis, FDR $< 0.05$); complementary Hallmark gene-set enrichment (GSEA) across tested cell types is in Supplementary Fig.~7.\\
+\textbf{C)}~UMAP visualizations colored by cell type (top) and study of origin (bottom).\\
+\textbf{D)}~Recall of known COVID-19 response genes per cell type (colour intensity: recall percentage; fractions: detected/total known DE genes). The headline 55\% is the mean recall across the five cell types.
+
+\refstepcounter{figure}\label{fig:aging}%
+\noindent\textbf{Figure~5.\ Real-world benchmarking: endothelial aging atlas (continuous phenotype).}\\
+Five methods (Raw, scDistill, scVI, scANVI, scDisInFact) applied to 44{,}235 endothelial cells from twelve mouse aging studies.\\
+\textbf{A)}~UMAP visualizations coloured by age (top) and study of origin (bottom); each panel is scaled independently.\\
+\textbf{B)}~Forest plots for eight representative validated aging markers showing cross-study reproducibility (per-study pseudobulk DESeq2; points are $\log_2$ fold change, error bars $\pm 1.96$ SE; red: adjusted $p < 0.05$).\\
+\textbf{C)}~Recovery of meta-analysis-validated aging markers (left; genes significant in $\geq 2$ and $\geq 3$ independent studies; bar labels give the number of markers recovered) and number of genes called differentially expressed by each method (right; precision is the fraction of called genes that are $\geq 2$-study markers). scVI and scANVI recover none; scDisInFact attains high recall only through massive over-detection.\\
+\textbf{D)}~GSEA normalized enrichment scores (GO Biological Process) for representative aging pathways, Raw versus scDistill ($*$ FDR $< 0.25$).
+
+\section*{Supplementary Figure Legends}
+
+\noindent\textbf{Supplementary Figure 1.\ Computational scalability on COVID PBMC subsamples.}\\
+Runtime (left, log scale) and peak CPU memory (right) of scDistill, scVI, scANVI and scDisInFact measured on subsamples of the integrated COVID PBMC dataset from 10{,}000 to 93{,}748 (full) cells (single measurement per size, 20 training epochs, CPU). For scDistill the plotted runtime is the distillation (student) network; the Harmony teacher's one-time cost is shown separately (dashed), so scDistill's end-to-end cost is the sum of the dashed and solid curves. The distillation network is the fastest at every size and scANVI is the slowest; including the teacher, scDistill's end-to-end runtime remains below scVI and scANVI, while scDisInFact is faster end-to-end at $\geq$25{,}000 cells. Peak memory is comparable across methods, reported as process-level peak resident set size (CPU), so small between-method differences should not be over-interpreted.
+
+\noindent\textbf{Supplementary Figure 2.\ Extended simulation benchmark.}\\
+Integration submetrics, execution time, and metric sweeps complementing the main simulation benchmark.\\
+\textbf{A)}~Individual batch-correction submetrics (iLISI, kBET, graph connectivity, PCR comparison) and biological-conservation submetrics (NMI, ARI, silhouette label, cLISI, isolated labels) for nine methods plus the Raw baseline, averaged across the six simulation scenarios ($n=6$). PCR, principal-component regression.\\
+\textbf{B)}~Total execution time (training, correction and evaluation) for nine methods across the six scenarios (single run per method per scenario).\\
+\textbf{C)}~Batch Correction (left) and Bio Conservation (right) scores as a function of batch effect strength (biological signal fixed at medium). The DE F1 sweep over both axes is shown in main Fig.~2b.
+
+\noindent\textbf{Supplementary Figure 3.\ Hyperparameter sensitivity of scDistill.}\\
+DE F1, Batch Correction and Bio Conservation as a function of hidden units (64--512), encoder/decoder layers (1--4), dropout rate (0--0.3) and PCA components (20--100), evaluated on a representative simulation scenario. Dashed lines mark the default value of each hyperparameter (128 hidden units, 2 layers, dropout 0.1, 50 PCA components). All metrics remain within a narrow band, indicating robustness to architectural choices.
+
+\noindent\textbf{Supplementary Figure 4.\ Full $3\times3$ batch--biology grid for all teachers.}\\
+Covariate DE F1, Batch Correction, Bio Conservation and Total score for scDistill with each of the six teachers across nine combinations of batch effect strength (weak, medium, strong) and biological signal strength (weak, medium, strong). Each cell is a single grid scenario, annotated with its value.
+
+\noindent\textbf{Supplementary Figure 5.\ Teacher performance across simulation scenarios.}\\
+Covariate DE F1, Batch Correction and Bio Conservation for the six teachers across the six named simulation scenarios (S1--S6), shown as heatmaps with per-cell values. Covariate DE F1 is uniformly high for all teachers in scenarios S1--S4 and S6; under the deliberately entangled strong-confounding scenario (S5), DE recovery drops substantially for every teacher, reflecting an intrinsic limit of the batch--biology trade-off rather than a teacher-specific failure. Batch-mixing strength varies by teacher (LIGER strongest, FastMNN weakest).
+
+\noindent\textbf{Supplementary Figure 6.\ Extended COVID-19 case study.}\\
+Additional COVID-19 PBMC analyses: integration by condition, per-cell-type signal strength, per-cell-type false positives, and threshold-free gene recovery.\\
+\textbf{A)}~UMAP of the integrated COVID PBMC data for five methods, coloured by condition (COVID vs healthy); preservation of condition structure indicates retained biological signal.\\
+\textbf{B)}~Signal strength ($-\log_{10}$ FDR) of known COVID-19 response genes per cell type and method (black bar, median). scDistill matches or exceeds Raw and far exceeds scVI/scANVI/scDisInFact.\\
+\textbf{C)}~Null-comparison false positive rate (healthy Wilk vs healthy Stephenson) per cell type and method; scDistill uses Wilcoxon tests on sample-level mean corrected expression, while other methods retain the existing pseudobulk DESeq2 results; the ``Average'' bars equal the main-text values (Raw 39.5\%, scDistill 7.5\%, scVI 48.5\%, scANVI 49.0\%, scDisInFact 0.5\%).\\
+\textbf{D)}~Threshold-free top-$K$ recovery of known COVID-19 genes (mean across five cell types) as a function of the number of top-ranked genes.
+
+\noindent\textbf{Supplementary Figure 7.\ Extended COVID-19 pathway analysis.}\\
+Gene-set enrichment analysis of literature-curated COVID-19 Hallmark gene sets across cell types and methods.\\
+\textbf{A)}~GSEA normalized enrichment scores (NES) for the literature-curated COVID-19 MSigDB Hallmark gene sets across five cell types and five methods (Raw, scDistill, scVI, scANVI, scDisInFact). Asterisks denote FDR $< 0.25$; grey cells indicate gene sets not enriched, or not tested when no DE genes were available. scDistill had no DE genes for B and NK cells, so GSEA was not run for those types.\\
+\textbf{B)}~Number of significant Hallmark gene sets (FDR $< 0.25$) per method and cell type. scDistill and Raw detect far more COVID-relevant gene sets than the deep-learning baselines.
+
+\noindent\textbf{Supplementary Figure 8.\ Endothelial aging atlas (supporting analyses).}\\
+Supporting analyses for the endothelial aging atlas: marker reproducibility, additional markers, cell composition, and threshold-free recovery.\\
+\textbf{A)}~Cross-study reproducibility heatmap of all 145 validated aging markers (genes significant in $\geq 2$ studies) across the eleven studies with paired age groups; fill is per-study $\log_2$ fold change (old/young, capped at $\pm 4$), black dots mark adjusted $p < 0.05$.\\
+\textbf{B)}~Forest plots for eight additional reproducible aging markers beyond those in main Fig.~5b (per-study pseudobulk DESeq2; error bars $\pm 1.96$ SE; red: adjusted $p < 0.05$).\\
+\textbf{C)}~Per-study composition of young and old endothelial cells.\\
+\textbf{D)}~Threshold-free top-$K$ recovery of the 145 validated markers as a function of the number of top-ranked genes, for the five methods. scVI and scANVI rank markers far below the other methods at every $K$; uncorrected Raw ranks the markers comparably to scDistill (slightly above it up to $K\approx 400$); scDisInFact ranks at or below scDistill at all $K$ despite calling far more genes.
+
+\noindent\textbf{Supplementary Figure 9.\ Experimental validation of computationally identified aging markers by RT-qPCR.}\\
+Experimental RT-qPCR validation of computationally identified aging markers in sorted brain endothelial cells from young and old mice.\\
+\textbf{A)}~Gating strategy for fluorescence-activated sorting of brain endothelial cells (singlet, Zombie NIR$^-$, CD45$^-$, CD31$^+$) and microglia (reference; CD45$^{\mathrm{lo}}$, CD11b$^+$) from young (8-week-old, $n=5$) and old (18-month-old, $n=5$) male C57BL/6J mice (Sony SH800S).\\
+\textbf{B)}~RT-qPCR confirmation of fraction purity in young and aged mice: endothelial markers (\emph{Flt1}, \emph{Cldn5}, \emph{Cdh5}, \emph{Pecam1}) and microglial markers (\emph{Csf1r}, \emph{Tmem119}) in the endothelial (EC) and microglial (MG) fractions.\\
+\textbf{C)}~RT-qPCR of the cross-study aging-hallmark genes in young versus old endothelium (relative expression $2^{-\Delta C_q}$ normalized to \emph{Gapdh}; mean $\pm$ s.e.m.\ with individual data points; two-sided Wilcoxon rank-sum test). Of the eight markers reproducible in at least four studies, seven matched the predicted direction: \emph{H2-Q7}, \emph{Lypd1} and \emph{Fmo2} were significantly upregulated in old endothelium ($p<0.05$), \emph{Hdac9} trended upward ($p=0.095$), \emph{Acer2} and \emph{Cdh13} followed the predicted trend without reaching significance ($p=0.151$ and $0.222$), \emph{Sparc} showed no significant change ($p=0.753$), and \emph{Rcan2} alone showed an opposite pattern.
+
+\noindent\textbf{Supplementary Figure 10.\ Reconstruction-loss comparison: Negative Binomial versus MSE.}\\
+scDistill trained with a Negative Binomial (NB, default) versus a mean-squared-error (MSE) reconstruction loss across the six simulation scenarios (ground truth from scDesign3; 400 DE genes of 2{,}000 total), compared on threshold-free DE detection (AUROC), best Covariate DE F1 at the Youden-optimal threshold, and training runtime. The two losses achieve comparable DE detection, while MSE is faster to train.
+
+
 \bibliography{references}
 
 \end{document}

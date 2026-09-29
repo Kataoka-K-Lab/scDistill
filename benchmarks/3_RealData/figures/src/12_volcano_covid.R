@@ -36,11 +36,9 @@ LFC_THRESHOLD <- 0.5
 # scDisInFact: gene_score 95th percentile
 NATIVE_IS_DE_METHODS <- c("scvi", "scanvi", "scdisinfact")
 
-# Methods with inverted LFC sign convention
-# Raw/scDistill/scVI: positive LFC = UP in COVID (empirically verified with ISGs)
-# scANVI/scDisInFact: positive LFC = UP in Healthy (inverted)
-# Flip these so all methods use: positive LFC = UP in COVID
-LFC_FLIP_METHODS <- c("scanvi", "scdisinfact")
+# LFC sign convention is now uniform at the source: positive LFC = UP in COVID
+# for every method (runner.py numerator fix + fix_de_lfc_sign.py retro-correction
+# of scDistill/scANVI/scDisInFact). No per-method flip is needed here.
 
 # ------------------------------------------------------------------------------
 # Load DE results and annotate COVID genes
@@ -63,12 +61,6 @@ for (method in show_methods) {
     # Standardize LFC column
     if ("lfc_mean" %in% names(de) && !"lfc" %in% names(de)) {
       de <- de %>% rename(lfc = lfc_mean)
-    }
-
-    # Flip LFC sign for methods with inverted convention
-    # so that positive LFC = UP in COVID for all methods
-    if (method %in% LFC_FLIP_METHODS) {
-      de <- de %>% mutate(lfc = -lfc)
     }
 
     # Derive FDR for methods that don't have it natively

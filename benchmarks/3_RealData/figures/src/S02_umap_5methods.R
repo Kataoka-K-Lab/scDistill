@@ -93,7 +93,7 @@ message("Creating UMAP by celltype...")
 
 p_celltype <- umap_plot %>%
   ggplot(aes(x = UMAP1, y = UMAP2, color = celltype_display)) +
-  geom_point(size = 0.18, alpha = 0.45) +
+  ggrastr::rasterise(geom_point(size = 0.18, alpha = 0.45), dpi = 300) +
   scale_color_manual(values = celltype_colors, na.value = "grey80") +
   facet_wrap(~method_label, nrow = 1, scales = "free") +
   labs(title = "UMAP by cell type", color = "Cell type") +
@@ -101,9 +101,9 @@ p_celltype <- umap_plot %>%
   umap_theme
 
 ggsave(file.path(OUTPUT_DIR, "figS4_umap_by_celltype.pdf"),
-       p_celltype, width = 18, height = 5)
+       p_celltype, width = fig_dim("figS6a")$w, height = fig_dim("figS6a")$h)
 ggsave(file.path(OUTPUT_DIR, "figS4_umap_by_celltype.png"),
-       p_celltype, width = 18, height = 5, dpi = 300)
+       p_celltype, width = fig_dim("figS6a")$w, height = fig_dim("figS6a")$h, dpi = fig_dim("figS6a")$dpi)
 message("Saved: figS4_umap_by_celltype.pdf/png")
 
 # ==============================================================================
@@ -113,7 +113,7 @@ message("Creating UMAP by study...")
 
 p_study <- umap_plot %>%
   ggplot(aes(x = UMAP1, y = UMAP2, color = study)) +
-  geom_point(size = 0.18, alpha = 0.45) +
+  ggrastr::rasterise(geom_point(size = 0.18, alpha = 0.45), dpi = 300) +
   scale_color_manual(values = study_colors) +
   facet_wrap(~method_label, nrow = 1, scales = "free") +
   labs(title = "UMAP by study (batch effect)", color = "Study") +
@@ -121,9 +121,9 @@ p_study <- umap_plot %>%
   umap_theme
 
 ggsave(file.path(OUTPUT_DIR, "figS4_umap_by_study.pdf"),
-       p_study, width = 18, height = 5)
+       p_study, width = fig_dim("figS6a")$w, height = fig_dim("figS6a")$h)
 ggsave(file.path(OUTPUT_DIR, "figS4_umap_by_study.png"),
-       p_study, width = 18, height = 5, dpi = 300)
+       p_study, width = fig_dim("figS6a")$w, height = fig_dim("figS6a")$h, dpi = fig_dim("figS6a")$dpi)
 message("Saved: figS4_umap_by_study.pdf/png")
 
 # ==============================================================================
@@ -133,7 +133,7 @@ message("Creating UMAP by condition...")
 
 p_condition <- umap_plot %>%
   ggplot(aes(x = UMAP1, y = UMAP2, color = condition)) +
-  geom_point(size = 0.18, alpha = 0.45) +
+  ggrastr::rasterise(geom_point(size = 0.18, alpha = 0.45), dpi = 300) +
   scale_color_manual(values = condition_colors) +
   facet_wrap(~method_label, nrow = 1, scales = "free") +
   labs(title = "UMAP by condition (COVID vs healthy)", color = "Condition") +
@@ -141,9 +141,9 @@ p_condition <- umap_plot %>%
   umap_theme
 
 ggsave(file.path(OUTPUT_DIR, "figS4_umap_by_condition.pdf"),
-       p_condition, width = 18, height = 5)
+       p_condition, width = fig_dim("figS6a")$w, height = fig_dim("figS6a")$h)
 ggsave(file.path(OUTPUT_DIR, "figS4_umap_by_condition.png"),
-       p_condition, width = 18, height = 5, dpi = 300)
+       p_condition, width = fig_dim("figS6a")$w, height = fig_dim("figS6a")$h, dpi = fig_dim("figS6a")$dpi)
 message("Saved: figS4_umap_by_condition.pdf/png")
 
 # ==============================================================================

@@ -52,12 +52,12 @@ p <- ggplot(df_avg, aes(x = method_label, y = mean_fp, fill = method_label)) +
   geom_errorbar(aes(ymin = mean_fp - se_fp, ymax = mean_fp + se_fp),
                 width = 0.2, linewidth = 0.5) +
   geom_text(aes(label = sprintf("%.1f%%", mean_fp)),
-            vjust = -0.8, size = 4.5, fontface = "bold") +
+            angle = 90, hjust = -0.15, size = 2.7, fontface = "bold") +
   scale_fill_manual(values = METHOD_COLORS) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.28))) +
   labs(
-    title = "Null DEG False Positive",
-    subtitle = "Healthy (Wilk) vs Healthy (Stephenson)\nDE: pseudobulk DESeq2, FDR<0.05 & |LFC|\u22650.5",
+    title = NULL,
+    subtitle = NULL,
     x = NULL,
     y = "False Positive Rate (%)"
   ) +
@@ -74,9 +74,9 @@ p <- ggplot(df_avg, aes(x = method_label, y = mean_fp, fill = method_label)) +
   )
 
 ggsave(file.path(OUT_DIR, "fig02_false_positive_rate.pdf"), p,
-       width = 4, height = 4.5)
+       width = fig_dim("fig4a")$w, height = fig_dim("fig4a")$h)
 ggsave(file.path(OUT_DIR, "fig02_false_positive_rate.png"), p,
-       width = 4, height = 4.5, dpi = 600)
+       width = fig_dim("fig4a")$w, height = fig_dim("fig4a")$h, dpi = fig_dim("fig4a")$dpi)
 message("Saved: fig02_false_positive_rate.pdf/png")
 
 message("\nDone!")

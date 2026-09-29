@@ -11,8 +11,7 @@ dir.create(OUTPUT_DIR, showWarnings = FALSE, recursive = TRUE)
 BASE_SIZE <- 16
 
 # Use the SAME canonical null-DEG source as main Fig 4a (null_deg_unified.csv),
-# so per-cell-type FP rates here and the all-cell-type averages in the main text
-# (Raw 39.5%, scVI 48.5%, scANVI 49.0%, scDistill 3.5%, scDisInFact 0.5%) agree.
+# so per-cell-type FP rates here and the balanced-cell-type averages in the main text agree.
 fp_path <- file.path(RESULTS_DIR, "null_deg_unified", "null_deg_unified.csv")
 if (!file.exists(fp_path)) stop("Not found: ", fp_path)
 
@@ -54,7 +53,7 @@ p_fp <- fp_plot %>%
   scale_y_continuous(expand = expansion(mult = c(0, 0.18)), limits = c(0, NA)) +
   labs(
     title = "Null DEG false positive rate",
-    subtitle = "Healthy (Wilk) vs Healthy (Stephenson); DE: pseudobulk DESeq2, FDR<0.05 & |LFC|>=0.5",
+    subtitle = "Healthy (Wilk) vs Healthy (Stephenson); scDistill: Wilcoxon on sample means; others: retained pseudobulk DESeq2 (FDR<0.05, |LFC|>=0.5)",
     x = NULL,
     y = "False positive rate (%)",
     fill = NULL
@@ -72,9 +71,9 @@ p_fp <- fp_plot %>%
   )
 
 ggsave(file.path(OUTPUT_DIR, "figS4_fp_rate.pdf"),
-       p_fp, width = 14, height = 6)
+       p_fp, width = fig_dim("figS6c")$w, height = fig_dim("figS6c")$h)
 ggsave(file.path(OUTPUT_DIR, "figS4_fp_rate.png"),
-       p_fp, width = 14, height = 6, dpi = 300)
+       p_fp, width = fig_dim("figS6c")$w, height = fig_dim("figS6c")$h, dpi = fig_dim("figS6c")$dpi)
 message("Saved: figS4_fp_rate.pdf/png")
 
 for (stem in c("figS_fp_rate")) {

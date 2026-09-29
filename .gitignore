@@ -44,9 +44,18 @@ reference/
 results
 .env
 tests/
+!tests/
+!tests/2_signal_preservation_debug/
+!tests/2_signal_preservation_debug/**
+tests/2_signal_preservation_debug/**/__pycache__/
+tests/2_signal_preservation_debug/**/*.pyc
 
 visualization/
 benchmarks/
 
 # Local agent state — keep out of git
 .claude/
+
+# Article and benchmarks
+article/
+benchmarks/
