@@ -1,6 +1,7 @@
 """Inference utilities for encoder/decoder models."""
 
 import numpy as np
+import pandas as pd
 import scipy.sparse as sp
 import torch
 import torch.nn as nn
@@ -10,14 +11,21 @@ def get_corrected_expression(
     encoder: nn.Module,
     decoder: nn.Module,
     X_input: np.ndarray,
-    use_batch_conditioning: bool = True,
-    target_batch: int = 0,
     device: str = "cpu",
     batch_size: int = 2048,
+    batch_labels: np.ndarray | None = None,
+    sample_labels: np.ndarray | None = None,
+    condition_labels: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Get batch-corrected expression from encoder/decoder.
+    """Get batch-corrected expression while preserving observed gene signal.
 
-    Returns expression in log2(CPM+1) scale, matching the input scale.
+    The student decoder estimates the expression translation from each cell's
+    observed batch to the mean prediction across batches. This translation is
+    applied to the observed log-CPM values, preserving their gene-specific
+    residuals, then each cell is closed back to the CPM simplex. The same
+    full-dose translation is used for every design; condition and sample labels
+    are required to validate the design metadata, not to select a correction
+    dose.
 
     Parameters
     ----------
@@ -28,59 +36,135 @@ def get_corrected_expression(
     X_input : np.ndarray or sparse matrix
         Normalized expression matrix for encoder input (n_cells, n_genes).
         Expected to be in log2(CPM+1) scale.
-    use_batch_conditioning : bool, default=True
-        Whether decoder uses batch conditioning.
-    target_batch : int, default=0
-        Target batch index for correction. All cells will be decoded
-        as if they belong to this batch, effectively removing batch effects.
     device : str, default="cpu"
         Device for model inference.
     batch_size : int, default=2048
         Batch size for inference.
-
+    batch_labels, sample_labels, condition_labels : np.ndarray
+        Encoded batch, sample, and condition label for each cell. All are
+        required to validate the experiment design metadata.
     Returns
     -------
     X_corrected : np.ndarray
         Batch-corrected expression in log2(CPM+1) scale (n_cells, n_genes).
     """
-    # Move models to device and set eval mode
+    observed_delta = get_decoder_translation(
+        encoder=encoder,
+        decoder=decoder,
+        X_input=X_input,
+        device=device,
+        batch_size=batch_size,
+        batch_labels=batch_labels,
+        sample_labels=sample_labels,
+        condition_labels=condition_labels,
+    )
+    # Close each mini-batch in place so the float64 temporaries stay small.
+    for i in range(0, X_input.shape[0], batch_size):
+        raw = _to_dense(X_input[i:i + batch_size]).astype(np.float32, copy=False)
+        observed_delta[i:i + batch_size] = _close_log_cpm_simplex(
+            raw + observed_delta[i:i + batch_size]
+        )
+    return observed_delta
+
+
+def get_decoder_translation(
+    encoder: nn.Module,
+    decoder: nn.Module,
+    X_input: np.ndarray,
+    device: str = "cpu",
+    batch_size: int = 2048,
+    batch_labels: np.ndarray | None = None,
+    sample_labels: np.ndarray | None = None,
+    condition_labels: np.ndarray | None = None,
+) -> np.ndarray:
+    """Estimate neutral-minus-observed decoder shifts in log2(CPM+1) space."""
+    n_cells, n_genes = X_input.shape
+    if batch_labels is None or sample_labels is None or condition_labels is None:
+        raise ValueError(
+            "batch_labels, sample_labels, and condition_labels are required "
+            "to validate the design metadata"
+        )
+    batch_labels = np.asarray(batch_labels, dtype=np.int64)
+    if batch_labels.shape != (n_cells,):
+        raise ValueError("batch_labels must have one entry per input cell")
+    if np.any(batch_labels < 0):
+        raise ValueError("batch_labels cannot contain negative codes")
+    _validate_sample_metadata(batch_labels, sample_labels, condition_labels, n_cells)
+
+    # Move models to device and set eval mode after validating the metadata.
     encoder.to(device)
     decoder.to(device)
     encoder.eval()
     decoder.eval()
-
-    n_cells = X_input.shape[0]
-    n_genes = X_input.shape[1]
     use_cuda = device != "cpu"
 
-    # Pre-allocate result array
-    result = np.empty((n_cells, n_genes), dtype=np.float32)
+    n_batches = int(getattr(decoder, "n_batches", int(batch_labels.max()) + 1))
+    if batch_labels.max() >= n_batches:
+        raise ValueError("batch_labels contain a code outside the decoder's batch range")
+    observed_delta = np.empty((n_cells, n_genes), dtype=np.float32)
 
     with torch.inference_mode():
         for i in range(0, n_cells, batch_size):
             end_idx = min(i + batch_size, n_cells)
-            X_batch = X_input[i:end_idx]
-
-            # Convert sparse to dense if needed
-            if sp.issparse(X_batch):
-                X_batch = X_batch.toarray()
+            X_batch = _to_dense(X_input[i:end_idx])
 
             # Transfer to device (non_blocking for GPU)
             X_tensor = torch.from_numpy(np.asarray(X_batch, dtype=np.float32))
             X_tensor = X_tensor.to(device, non_blocking=use_cuda)
 
-            # Create batch override tensor directly on device
-            if use_batch_conditioning:
-                batch_override = torch.full(
-                    (X_tensor.shape[0],), target_batch, dtype=torch.long, device=device
-                )
-            else:
-                batch_override = None
-
             z = encoder(X_tensor)
-            rho = decoder.get_rho(z, batch=batch_override)
+            observed = torch.as_tensor(
+                batch_labels[i:end_idx], dtype=torch.long, device=device
+            )
+            actual_cpm = decoder.get_rho(z, batch=observed) * 1e6
+            neutral_cpm = torch.zeros_like(actual_cpm)
+            for batch in range(n_batches):
+                override = torch.full(
+                    (X_tensor.shape[0],), batch, dtype=torch.long, device=device
+                )
+                neutral_cpm += decoder.get_rho(z, batch=override) * (1e6 / n_batches)
 
-            # Store result directly (log2(CPM+1) scale)
-            result[i:end_idx] = np.log2(rho.cpu().numpy() * 1e6 + 1)
+            actual = torch.log2(actual_cpm + 1)
+            neutral = torch.log2(neutral_cpm + 1)
+            observed_delta[i:end_idx] = (neutral - actual).cpu().numpy()
 
-    return result
+    return observed_delta
+
+
+def _validate_sample_metadata(
+    batch_labels: np.ndarray,
+    sample_labels: np.ndarray,
+    condition_labels: np.ndarray,
+    n_cells: int,
+) -> None:
+    """Validate label lengths and that each biological sample has one design."""
+    sample_labels = np.asarray(sample_labels)
+    condition_labels = np.asarray(condition_labels)
+    if sample_labels.shape != (n_cells,) or condition_labels.shape != (n_cells,):
+        raise ValueError("sample_labels and condition_labels must match input cells")
+
+    designs = pd.DataFrame({
+        "sample": sample_labels.astype(str),
+        "batch": np.asarray(batch_labels),
+        "condition": condition_labels.astype(str),
+    }).drop_duplicates()
+    if designs["sample"].duplicated().any():
+        raise ValueError("each sample must map to exactly one batch and condition")
+
+
+def _to_dense(X) -> np.ndarray:
+    """Convert to dense array if sparse."""
+    return X.toarray() if sp.issparse(X) else np.asarray(X)
+
+
+def _close_log_cpm_simplex(expression: np.ndarray) -> np.ndarray:
+    """Close log2(CPM+1) rows to a one-million-CPM simplex."""
+    cpm = np.maximum(np.exp2(np.asarray(expression, dtype=np.float64)) - 1.0, 0.0)
+    totals = cpm.sum(axis=1, keepdims=True)
+    normalized = np.divide(
+        cpm * 1e6,
+        totals,
+        out=np.zeros_like(cpm),
+        where=totals > 0,
+    )
+    return np.log2(normalized + 1.0).astype(np.float32)

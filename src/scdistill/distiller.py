@@ -12,7 +12,9 @@ Example
 >>> model.train()
 >>> Z_teacher = model.latent.teacher
 >>> Z_student = model.latent.student
->>> X_corrected = model.corrected_expression()
+>>> X_corrected = model.corrected_expression(
+...     condition_key="condition", sample_key="sample"
+... )
 >>> genes = model.gene_names
 
 >>> # With different teacher
@@ -30,7 +32,7 @@ from typing import Optional, Literal, List, Union, TYPE_CHECKING
 from anndata import AnnData
 
 if TYPE_CHECKING:
-    from .de import PseudobulkConfig, BayesianConfig
+    from .de import PseudobulkConfig
     from .cache import CacheConfig
 
 from .nn.encoder import Encoder
@@ -42,7 +44,11 @@ from .nn.training import (
     train_encoder,
     train_decoder,
 )
-from .nn.inference import get_corrected_expression as _get_corrected_expression
+from .nn.inference import (
+    get_corrected_expression as _get_corrected_expression,
+    _to_dense,
+    _validate_sample_metadata,
+)
 from .teachers.base import BaseTeacher
 from .teachers import HarmonyTeacher
 
@@ -277,9 +283,7 @@ class Distiller:
 
     def _to_dense(self, X: Union[np.ndarray, sp.spmatrix]) -> np.ndarray:
         """Convert to dense array if sparse."""
-        if sp.issparse(X):
-            return X.toarray()
-        return np.asarray(X)
+        return _to_dense(X)
 
     def _apply_teacher(
         self,
@@ -365,6 +369,8 @@ class Distiller:
             logger.info(f"  Device: {self.device}")
 
         # === Phase 1: PCA + Teacher (Harmony) ===
+        import time as _time
+        _t_teacher_start = _time.perf_counter()
         if verbose:
             logger.info("=" * 60)
             logger.info("Phase 1: Computing PCA and applying Teacher")
@@ -409,6 +415,10 @@ class Distiller:
         Z_mean = Z_harmony.mean(axis=1, keepdims=True)
         Z_std = Z_harmony.std(axis=1, keepdims=True)
         self._Z_teacher = (Z_harmony - Z_mean) / (Z_std + eps)
+
+        # Record Phase 1 (PCA + teacher) wall time so callers can isolate the
+        # student-only training time (e.g. scalability benchmarks).
+        self._teacher_time_s = _time.perf_counter() - _t_teacher_start
 
         # Update n_latent to match teacher output dimension
         # Some teachers (Symphony, LIGER) may output different dimensions
@@ -539,11 +549,16 @@ class Distiller:
         cell_idx: Optional[np.ndarray] = None,
         genes: Optional[List[str]] = None,
         batch_size: int = 2048,
-        target_batch: Optional[int] = None,
+        condition_key: Optional[str] = None,
+        sample_key: Optional[str] = None,
     ) -> np.ndarray:
-        """Batch-corrected expression from Decoder.
+        """Batch-correct expression while retaining observed gene-level signal.
 
-        Returns expression in log2(CPM+1) scale, matching the input scale.
+        The student-predicted translation from the observed batch to the
+        average batch prediction is applied to the observed log2(CPM+1)
+        expression for every design. Rows are then normalized back to the CPM
+        simplex. Both ``condition_key`` and ``sample_key`` are required to
+        validate the design metadata; overlap does not change the correction.
 
         Parameters
         ----------
@@ -553,10 +568,10 @@ class Distiller:
             Gene names to return. Default is all genes.
         batch_size : int, default=2048
             Batch size for inference.
-        target_batch : int, optional
-            Target batch index for correction. If None, uses first batch (0).
-            All cells will be decoded as if they belong to this batch,
-            effectively removing batch effects.
+        condition_key : str
+            Required observation column identifying biological conditions.
+        sample_key : str
+            Required observation column identifying biological samples.
 
         Returns
         -------
@@ -565,26 +580,50 @@ class Distiller:
         """
         if not self.is_trained:
             raise ValueError("Model not trained. Run train() first.")
+        if condition_key is None or sample_key is None:
+            raise ValueError(
+                "condition_key and sample_key are required to assess "
+                "the experiment design"
+            )
+        if condition_key not in self.adata.obs:
+            raise KeyError(f"condition_key {condition_key!r} is not in adata.obs")
+        if sample_key not in self.adata.obs:
+            raise KeyError(f"sample_key {sample_key!r} is not in adata.obs")
 
-        # Select cells
-        if cell_idx is None:
-            X_input = self._X_input
-        else:
-            X_input = self._X_input[cell_idx]
-
-        # Default target batch
-        if target_batch is None:
-            target_batch = 0
+        X_input = self._X_input
+        batch_labels = self._batch_labels
+        sample_labels = self.adata.obs[sample_key].to_numpy()
+        condition_labels = self.adata.obs[condition_key].to_numpy()
+        if cell_idx is not None:
+            selected = np.asarray(cell_idx)
+            if selected.dtype == bool:
+                if selected.shape != (len(self.adata),):
+                    raise ValueError("cell_idx boolean mask must have one entry per cell")
+                selected = np.flatnonzero(selected)
+            else:
+                selected = selected.astype(int)
+            if np.any(selected < 0) or np.any(selected >= len(self.adata)):
+                raise IndexError("cell_idx contains an out-of-range cell index")
+            # Validate the full design even when only a cell subset is
+            # requested, then run inference on the requested cells only.
+            _validate_sample_metadata(
+                batch_labels, sample_labels, condition_labels, len(self.adata)
+            )
+            X_input = X_input[selected]
+            batch_labels = batch_labels[selected]
+            sample_labels = sample_labels[selected]
+            condition_labels = condition_labels[selected]
 
         # Call inference function
         result = _get_corrected_expression(
             encoder=self.encoder,
             decoder=self.decoder,
             X_input=X_input,
-            use_batch_conditioning=self.use_batch_conditioning,
-            target_batch=target_batch,
             device=self.device,
             batch_size=batch_size,
+            batch_labels=batch_labels,
+            sample_labels=sample_labels,
+            condition_labels=condition_labels,
         )
 
         # Filter genes if requested
@@ -613,18 +652,26 @@ class Distiller:
         group1: str,
         group2: str,
         sample_key: Optional[str] = None,
-        how: Optional[Union["PseudobulkConfig", "BayesianConfig"]] = None,
+        how: Optional["PseudobulkConfig"] = None,
         fdr_threshold: float = 0.05,
         idx: Optional[np.ndarray] = None,
+        mode: str = "bayesian",
     ) -> pd.DataFrame:
-        """Differential expression analysis.
+        """Differential expression analysis on corrected expression.
 
-        Wrapper around scdistill.de.differential_expression that provides
-        convenient access to both pseudobulk and Bayesian DE methods.
+        Wrapper around scdistill.de.differential_expression. Both modes compare
+        independent sample-level profiles and apply Benjamini-Hochberg FDR.
 
-        LFC Convention: LFC = log2(group1 / group2)
-        - Positive LFC: higher in group1
-        - Negative LFC: higher in group2
+        ``mode='bayesian'`` (the default) blends decoder-predicted and
+        condition-adjusted sample-level batch shifts with empirical-Bayes
+        weights over the cells selected for this comparison. If the selected
+        cells contain only one batch, it retains observed expression because
+        no between-batch contrast is available. When multiple batches are
+        present but batch and condition are not separately estimable, it
+        retains the decoder's sample-level shifts. It then rounds reconstructed
+        expected count sums and fits DESeq2. ``mode='wilcoxon'`` uses the
+        standard decoder correction and tests sample means of corrected
+        log2(CPM+1).
 
         Parameters
         ----------
@@ -634,41 +681,40 @@ class Distiller:
             Target group (numerator in fold change).
         group2 : str
             Reference group (denominator in fold change).
-        sample_key : str, optional
-            Column for sample/donor IDs. Required for pseudobulk method.
-        how : PseudobulkConfig or BayesianConfig, optional
-            DE method configuration. If None, uses PseudobulkConfig().
+        sample_key : str
+            Column for sample/donor IDs. Required for sample-level DE.
+        how : PseudobulkConfig, optional
+            DE configuration. If None, uses PseudobulkConfig().
         fdr_threshold : float, default=0.05
             FDR threshold for DE calling.
         idx : np.ndarray, optional
             Cell indices subset. If None, uses all cells.
+        mode : {'bayesian', 'wilcoxon'}, default='bayesian'
+            Correction and sample-profile construction used before the test.
 
         Returns
         -------
         pd.DataFrame
-            DE results. Columns depend on method.
+            DE results: gene, lfc, lfc_std, pval, fdr, is_de, direction.
 
         Examples
         --------
-        >>> # Pseudobulk DE (recommended)
         >>> de_results = model.differential_expression(
         ...     groupby="condition",
         ...     group1="treated",
         ...     group2="control",
         ...     sample_key="patient_id",
         ... )
-
-        >>> # Bayesian MC Dropout DE
-        >>> from scdistill.de import BayesianConfig
-        >>> de_results = model.differential_expression(
+        >>> wilcoxon_results = model.differential_expression(
         ...     groupby="condition",
         ...     group1="treated",
         ...     group2="control",
-        ...     how=BayesianConfig(n_samples=100),
+        ...     sample_key="patient_id",
+        ...     mode="wilcoxon",
         ... )
         """
         from scdistill.de import differential_expression as de_func
-        from scdistill.de import PseudobulkConfig, BayesianConfig
+        from scdistill.de import PseudobulkConfig
 
         if not self.is_trained:
             raise ValueError("Model not trained. Run train() first.")
@@ -689,21 +735,17 @@ class Distiller:
         # Build config object
         if how is None:
             config = PseudobulkConfig()
-        elif isinstance(how, (PseudobulkConfig, BayesianConfig)):
+        elif isinstance(how, PseudobulkConfig):
             config = how
         else:
             raise TypeError(
-                f"how must be PseudobulkConfig, BayesianConfig, or None. "
-                f"Got {type(how).__name__}"
+                f"how must be a PseudobulkConfig or None. Got {type(how).__name__}"
             )
 
-        # Get sample labels for pseudobulk
-        if isinstance(config, PseudobulkConfig):
-            if sample_key is None:
-                raise ValueError("sample_key is required for pseudobulk DE")
-            sample_labels = self.adata.obs[sample_key].values
-        else:
-            sample_labels = None
+        # Sample labels are required for sample-level DE
+        if sample_key is None:
+            raise ValueError("sample_key is required for sample-level DE")
+        sample_labels = self.adata.obs[sample_key].values
 
         # Call de.differential_expression
         return de_func(
@@ -717,8 +759,10 @@ class Distiller:
             how=config,
             fdr_threshold=fdr_threshold,
             device=self.device,
-            use_batch_conditioning=self.use_batch_conditioning,
-            target_batch=0,
+            batch_labels=self._batch_labels,
+            condition_labels=self.adata.obs[groupby].to_numpy(),
+            library_size=self._library_size,
+            mode=mode,
         )
 
     def save(self, dir_path: str, overwrite: bool = False):
