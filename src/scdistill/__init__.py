@@ -17,7 +17,9 @@ Quick Start
 >>> model.train()
 >>> Z_student = model.latent.student
 >>> Z_teacher = model.latent.teacher
->>> X_corrected = model.corrected_expression()
+>>> X_corrected = model.corrected_expression(
+...     condition_key="condition", sample_key="sample"
+... )
 
 Using Different Teachers
 ------------------------
